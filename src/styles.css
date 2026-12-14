@@ -466,9 +466,8 @@ input[type='range']:active::-webkit-slider-thumb {
 }
 
 .menu-pop {
-  position: absolute;
-  right: -6px;
-  top: 48px;
+  position: fixed;
+  z-index: 30;
   width: 264px;
   padding: 16px;
   display: flex;
@@ -786,6 +785,37 @@ input[type='range']:active::-webkit-slider-thumb {
   font-size: 18px;
   font-style: italic;
   color: var(--ink-2);
+}
+
+.handle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.handle-row > * {
+  pointer-events: auto;
+}
+
+.quick-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ink);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.3s;
+}
+
+.quick-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.quick-btn:disabled {
+  opacity: 0.4;
 }
 
 .dock-handle {
@@ -1914,7 +1944,17 @@ input[type='range']:active::-webkit-slider-thumb {
     min-height: 150px;
   }
   .menu-pop {
-    width: min(264px, calc(100vw - 24px));
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 50px) !important;
+    left: 10px !important;
+    right: 10px;
+    width: auto;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+  }
+  .quick-btn {
+    width: 44px;
+    height: 44px;
   }
   .title h1 {
     letter-spacing: 0.28em;

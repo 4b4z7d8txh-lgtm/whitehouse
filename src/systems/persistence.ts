@@ -1,3 +1,4 @@
+import { LITE } from '../lib/device';
 import { introPlan } from '../controls/FirstPersonControls';
 import { rig } from '../controls/input';
 import { audio } from '../lib/audio';
@@ -40,7 +41,7 @@ function applyDoc(doc: RoomDoc, includeSettings: boolean) {
       ? {
           muted: doc.settings?.muted ?? false,
           headBob: doc.settings?.headBob ?? true,
-          quality: doc.settings?.quality ?? 'balanced',
+          quality: LITE ? 'balanced' : (doc.settings?.quality ?? 'balanced'),
           onboardingStep: doc.onboardingDone ? 3 : 0,
           hintSeen: !!doc.hintSeen,
         }

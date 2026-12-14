@@ -8,7 +8,7 @@ import { surfaces } from './lib/paint';
 import { START } from './scene/layout';
 import { Scene } from './scene/Scene';
 import { aim } from './systems/Interaction';
-import { restore, startAutosave } from './systems/persistence';
+import { restore, saveNow, startAutosave } from './systems/persistence';
 import { useAtelier } from './store/useAtelierStore';
 import { ObjectInspector } from './ui/ObjectInspector';
 import { Onboarding } from './ui/Onboarding';
@@ -19,7 +19,7 @@ import { TopBar } from './ui/TopBar';
 import { useShortcuts } from './ui/useShortcuts';
 
 const DPR: Record<string, [number, number]> = LITE
-  ? { balanced: [1, 1.5], high: [1, 2], ultra: [1, 2.5] }
+  ? { balanced: [1, 1.5], high: [1, 1.75], ultra: [1, 2] }
   : { balanced: [1, 1.25], high: [1, 1.75], ultra: [1, 2] };
 
 export default function App() {
@@ -69,6 +69,16 @@ export default function App() {
     <div className={`app phase-${phase}`}>
       <Canvas
         className="scene"
+        onCreated={({ gl }) => {
+          // if the phone's graphics give out, keep the work and restart lighter
+          gl.domElement.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            const s = useAtelier.getState();
+            s.set({ quality: 'balanced' });
+            s.notify('Graphics restarted to keep things smooth…');
+            void saveNow().finally(() => setTimeout(() => location.reload(), 1200));
+          });
+        }}
         shadows={{ type: THREE.PCFShadowMap }}
         dpr={DPR[quality]}
         frameloop={hidden ? 'never' : 'always'}

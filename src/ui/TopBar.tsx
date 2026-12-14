@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { audio } from '../lib/audio';
 import { timeLabel } from '../lib/daylight';
 import { input } from '../controls/input';
+import { IS_TOUCH } from '../lib/device';
 import { setMode, useAtelier, type Quality } from '../store/useAtelierStore';
 import { exportImage } from './actions';
 import { Icon } from './Icons';
@@ -107,10 +109,16 @@ function Menu() {
   const muted = useAtelier((s) => s.muted);
   const set = useAtelier((s) => s.set);
   const ref = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useEffect(() => {
     if (!open) return;
+    // place the panel under the button; on phones CSS turns it into a full-width sheet
+    const r = ref.current!.getBoundingClientRect();
+    setPos({ top: r.bottom + 10, left: Math.max(10, Math.min(r.right - 264, window.innerWidth - 274)) });
     const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !pop.current?.contains(t)) setOpen(false);
     };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
@@ -122,12 +130,21 @@ function Menu() {
           <Icon.menu />
         </button>
       </Tip>
-      {open && (
-        <div className="menu-pop glass">
+      {open &&
+        createPortal(
+        <div className="menu-pop glass" ref={pop} style={pos ? { top: pos.top, left: pos.left } : undefined}>
           <p className="eyebrow">Quality</p>
           <div className="segmented">
             {(['balanced', 'high', 'ultra'] as Quality[]).map((q) => (
-              <button key={q} className={quality === q ? 'on' : ''} onClick={() => set({ quality: q })}>
+              <button
+                key={q}
+                className={quality === q ? 'on' : ''}
+                onClick={() => {
+                  if (q === quality) return;
+                  set({ quality: q });
+                  if (IS_TOUCH && q !== 'balanced') useAtelier.getState().notify('Sharper image · the phone may run warmer');
+                }}
+              >
                 {q[0].toUpperCase() + q.slice(1)}
               </button>
             ))}
@@ -188,7 +205,9 @@ function Menu() {
             Reset room…
           </button>
         </div>
-      )}
+      ,
+          document.body,
+        )}
     </div>
   );
 }

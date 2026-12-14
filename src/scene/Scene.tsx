@@ -34,12 +34,22 @@ export function Scene() {
 
 function Effects() {
   const quality = useAtelier((s) => s.quality);
-  const aoQ = quality === 'balanced' ? 'performance' : quality === 'high' ? 'medium' : 'high';
-  const lite = LITE && quality === 'balanced';
+  // Phones: keep multisampling fixed (changing it rebuilds the whole effect
+  // chain) and step up gently — ambient occlusion only from High, at half size.
+  const aoQ = LITE
+    ? quality === 'ultra'
+      ? 'low'
+      : 'performance'
+    : quality === 'balanced'
+      ? 'performance'
+      : quality === 'high'
+        ? 'medium'
+        : 'high';
+  const samples = LITE ? 2 : quality === 'balanced' ? 4 : 8;
   return (
-    <EffectComposer multisampling={lite ? 2 : quality === 'balanced' ? 4 : 8} enableNormalPass={false}>
+    <EffectComposer multisampling={samples} enableNormalPass={false}>
       <N8AO
-        enabled={!lite}
+        enabled={!(LITE && quality === 'balanced')}
         halfRes={quality === 'balanced' || LITE}
         quality={aoQ}
         aoRadius={0.7}
