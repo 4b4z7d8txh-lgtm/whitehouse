@@ -56,7 +56,10 @@ export function PaintingSystem() {
     if (input.pressed && !input.claimed && target && aim.hit?.uv) {
       input.claimed = true;
       const [px, py] = uvToPx(target, aim.hit.uv);
-      if (s.tool === 'bucket') {
+      if (s.tool === 'surface') {
+        s.set({ selectedSurface: target.id, dockOpen: false });
+        audio.tick('select');
+      } else if (s.tool === 'bucket') {
         fillSurface(target, 'solid', s.color, `Fill ${target.label}`);
         audio.tick('fill');
         s.notify(`${target.label} · ${swatchName(s.color)}`);

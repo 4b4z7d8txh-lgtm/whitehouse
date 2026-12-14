@@ -13,6 +13,7 @@ import { useAtelier } from './store/useAtelierStore';
 import { ObjectInspector } from './ui/ObjectInspector';
 import { Onboarding } from './ui/Onboarding';
 import { FocusHint, Gallery, Hud, ResetDialog, TitleScreen, Toast } from './ui/Overlays';
+import { SurfacePanel } from './ui/SurfacePanel';
 import { ToolDock } from './ui/ToolDock';
 import { TopBar } from './ui/TopBar';
 import { useShortcuts } from './ui/useShortcuts';
@@ -40,7 +41,7 @@ export default function App() {
     }
     // any dialog frees the cursor so it can be used
     const unsub = useAtelier.subscribe((st, prev) => {
-      if ((st.modal && !prev.modal) || (st.selectedId && !prev.selectedId && !st.carryingId)) {
+      if ((st.modal && !prev.modal) || (st.selectedId && !prev.selectedId && !st.carryingId) || (st.selectedSurface && st.selectedSurface !== prev.selectedSurface)) {
         if (document.pointerLockElement) document.exitPointerLock();
       }
     });
@@ -85,6 +86,7 @@ export default function App() {
             <TopBar />
             <ToolDock />
             <ObjectInspector />
+            <SurfacePanel />
             <Hud />
             <Onboarding />
             <Gallery />

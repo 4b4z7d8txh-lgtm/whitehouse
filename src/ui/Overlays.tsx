@@ -46,6 +46,7 @@ export function Hud() {
   const carrying = useAtelier((s) => s.carryingId);
   const selected = useAtelier((s) => s.selectedId);
   const mode = useAtelier((s) => s.mode);
+  const surfaceOpen = useAtelier((s) => !!s.selectedSurface && s.tool === 'surface');
   if (phase !== 'studio') return null;
   const aiming = locked || lockUnavailable;
   const showResume = !aiming && !dockOpen && !modal && onboarding >= 3 && !selected;
@@ -56,7 +57,7 @@ export function Hud() {
           <i />
         </div>
       )}
-      <div className={`hover-label ${label && aiming ? 'on' : ''}`}>{label ?? ''}</div>
+      <div className={`hover-label ${label && aiming && !surfaceOpen ? 'on' : ''}`}>{label ?? ''}</div>
       {carrying && aiming && <div className="carry-hint">Click to set down · R to turn · Esc to cancel</div>}
       {showResume && (
         <div className="resume">

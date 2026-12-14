@@ -3,6 +3,7 @@ import { registry } from '../systems/registry';
 import type { FinishKind, TextureKind } from '../lib/palette';
 
 export type Tool =
+  | 'surface'
   | 'brush'
   | 'roller'
   | 'spray'
@@ -13,7 +14,7 @@ export type Tool =
   | 'place'
   | 'move';
 
-export const PAINT_TOOLS: Tool[] = ['brush', 'roller', 'spray', 'bucket', 'eraser', 'texture', 'material'];
+export const PAINT_TOOLS: Tool[] = ['surface', 'brush', 'roller', 'spray', 'bucket', 'eraser', 'texture', 'material'];
 export const STROKE_TOOLS: Tool[] = ['brush', 'roller', 'spray', 'eraser', 'texture'];
 
 export type ObjectKind =
@@ -76,6 +77,8 @@ interface State {
   selectedId: string | null;
   gizmoMode: 'translate' | 'rotate' | 'scale';
   carryingId: string | null;
+  /** Surface chosen with the whole-surface tool, recoloured from its panel. */
+  selectedSurface: string | null;
   objects: PlacedObject[];
   canUndo: boolean;
   canRedo: boolean;
@@ -94,9 +97,9 @@ export const useAtelier = create<State>((set) => ({
   phase: 'title',
   mode: 'walk',
   ready: false,
-  tool: 'brush',
+  tool: 'surface',
   color: '#a9b39a',
-  texture: 'limewash',
+  texture: 'solid',
   finish: 'matte',
   brushSize: 0.14,
   placeKind: 'artwork',
@@ -116,6 +119,7 @@ export const useAtelier = create<State>((set) => ({
   selectedId: null,
   gizmoMode: 'translate',
   carryingId: null,
+  selectedSurface: null,
   objects: [],
   canUndo: false,
   canRedo: false,
@@ -146,7 +150,7 @@ export function setMode(mode: Mode) {
       root.position.set(...o.position);
       root.quaternion.set(...o.quaternion);
     }
-    s.set({ mode, dockOpen: false, selectedId: null, carryingId: null, hoverLabel: null });
+    s.set({ mode, dockOpen: false, selectedId: null, carryingId: null, selectedSurface: null, hoverLabel: null });
   } else {
     s.set({ mode });
   }
