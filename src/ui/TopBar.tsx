@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from 'react';
+import { audio } from '../lib/audio';
+import { timeLabel } from '../lib/daylight';
+import { useAtelier, type Quality } from '../store/useAtelierStore';
+import { exportImage } from './actions';
+import { Icon } from './Icons';
+import { Tip } from './Tip';
+
+export function TopBar() {
+  const roomName = useAtelier((s) => s.roomName);
+  const t = useAtelier((s) => s.timeOfDay);
+  const muted = useAtelier((s) => s.muted);
+  const modal = useAtelier((s) => s.modal);
+  const locked = useAtelier((s) => s.locked);
+  const set = useAtelier((s) => s.set);
+
+  return (
+    <header className={`topbar ${locked ? 'quiet' : ''}`}>
+      <div className="tb-left glass">
+        <span className="wordmark">Atelier</span>
+        <span className="tb-divider" />
+        <input
+          className="room-name"
+          value={roomName}
+          maxLength={32}
+          spellCheck={false}
+          onChange={(e) => set({ roomName: e.target.value })}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          aria-label="Room name"
+        />
+      </div>
+
+      <div className="tb-time glass">
+        <Icon.sun size={15} />
+        <div className="time-control">
+          <div className="time-labels">
+            {[
+              ['Morning', 0],
+              ['Afternoon', 0.5],
+              ['Evening', 1],
+            ].map(([l, v]) => (
+              <button
+                key={l as string}
+                className={timeLabel(t) === l ? 'on' : ''}
+                onClick={() => {
+                  set({ timeOfDay: v as number });
+                  audio.tick('ui');
+                }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={t}
+            onChange={(e) => set({ timeOfDay: parseFloat(e.target.value) })}
+            aria-label="Time of day"
+          />
+        </div>
+      </div>
+
+      <div className="tb-right glass">
+        <Tip text="Saved rooms" side="bottom">
+          <button className={`icon-btn ${modal === 'gallery' ? 'on' : ''}`} onClick={() => set({ modal: 'gallery' })} aria-label="Gallery">
+            <Icon.gallery />
+          </button>
+        </Tip>
+        <Tip text="Save a high-resolution image" side="bottom">
+          <button className="icon-btn" onClick={() => void exportImage()} aria-label="Export image">
+            <Icon.camera />
+          </button>
+        </Tip>
+        <Tip text="Focus — hide everything (F)" side="bottom">
+          <button className="icon-btn" onClick={() => set({ focus: true, dockOpen: false })} aria-label="Focus mode">
+            <Icon.focus />
+          </button>
+        </Tip>
+        <Tip text={muted ? 'Sound off' : 'Sound on'} side="bottom">
+          <button
+            className="icon-btn"
+            onClick={() => {
+              audio.setMuted(!muted);
+              set({ muted: !muted });
+            }}
+            aria-label={muted ? 'Unmute' : 'Mute'}
+          >
+            {muted ? <Icon.mute /> : <Icon.sound />}
+          </button>
+        </Tip>
+        <Menu />
+      </div>
+    </header>
+  );
+}
+
+function Menu() {
+  const [open, setOpen] = useState(false);
+  const quality = useAtelier((s) => s.quality);
+  const headBob = useAtelier((s) => s.headBob);
+  const set = useAtelier((s) => s.set);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  return (
+    <div className="menu" ref={ref}>
+      <Tip text="Settings" side="bottom">
+        <button className={`icon-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}>
+          <Icon.menu />
+        </button>
+      </Tip>
+      {open && (
+        <div className="menu-pop glass">
+          <p className="eyebrow">Quality</p>
+          <div className="segmented">
+            {(['balanced', 'high', 'ultra'] as Quality[]).map((q) => (
+              <button key={q} className={quality === q ? 'on' : ''} onClick={() => set({ quality: q })}>
+                {q[0].toUpperCase() + q.slice(1)}
+              </button>
+            ))}
+          </div>
+          <label className="toggle">
+            <span>Gentle head movement</span>
+            <input type="checkbox" checked={headBob} onChange={(e) => set({ headBob: e.target.checked })} />
+            <i />
+          </label>
+          <button
+            className="menu-item"
+            onClick={() => {
+              set({ onboardingStep: 0 });
+              setOpen(false);
+            }}
+          >
+            Show the introduction again
+          </button>
+          <div className="menu-sep" />
+          <button
+            className="menu-item danger"
+            onClick={() => {
+              set({ modal: 'reset' });
+              setOpen(false);
+            }}
+          >
+            Reset room…
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

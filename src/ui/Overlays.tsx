@@ -1,0 +1,235 @@
+import { useEffect, useState } from 'react';
+import { audio } from '../lib/audio';
+import { deleteSnapshot, listSnapshots, SNAPSHOT_SLOTS, type Snapshot } from '../lib/storage';
+import { openSnapshot, resetRoom, storeSnapshot } from '../systems/persistence';
+import { useAtelier } from '../store/useAtelierStore';
+import { captureThumb } from './actions';
+import { Icon } from './Icons';
+
+export function TitleScreen({ restored }: { restored: boolean }) {
+  const phase = useAtelier((s) => s.phase);
+  const ready = useAtelier((s) => s.ready);
+  const set = useAtelier((s) => s.set);
+  const [leaving, setLeaving] = useState(false);
+  if (phase !== 'title' && !leaving) return null;
+  const enter = () => {
+    audio.init();
+    audio.tick('select');
+    setLeaving(true);
+    set({ phase: 'intro' });
+    setTimeout(() => setLeaving(false), 1600);
+  };
+  return (
+    <div className={`title ${phase !== 'title' ? 'out' : ''}`}>
+      <div className="title-inner">
+        <h1>Atelier</h1>
+        <p className="title-sub">Step inside.</p>
+        <button className="enter-btn" onClick={enter} disabled={!ready || !restored}>
+          {ready && restored ? 'Enter Studio' : 'Preparing the room…'}
+        </button>
+      </div>
+      <p className="title-foot">An interior painting & decorating studio · Everything stays on this device</p>
+    </div>
+  );
+}
+
+export function Hud() {
+  const phase = useAtelier((s) => s.phase);
+  const locked = useAtelier((s) => s.locked);
+  const lockUnavailable = useAtelier((s) => s.lockUnavailable);
+  const touch = useAtelier((s) => s.touch);
+  const label = useAtelier((s) => s.hoverLabel);
+  const dockOpen = useAtelier((s) => s.dockOpen);
+  const modal = useAtelier((s) => s.modal);
+  const hintSeen = useAtelier((s) => s.hintSeen);
+  const onboarding = useAtelier((s) => s.onboardingStep);
+  const carrying = useAtelier((s) => s.carryingId);
+  const selected = useAtelier((s) => s.selectedId);
+  if (phase !== 'studio') return null;
+  const aiming = locked || lockUnavailable;
+  const showResume = !aiming && !dockOpen && !modal && onboarding >= 3 && !selected;
+  return (
+    <>
+      {aiming && !lockUnavailable && (
+        <div className={`crosshair ${label ? 'on' : ''}`}>
+          <i />
+        </div>
+      )}
+      <div className={`hover-label ${label && aiming ? 'on' : ''}`}>{label ?? ''}</div>
+      {carrying && aiming && <div className="carry-hint">Click to set down · R to turn · Esc to cancel</div>}
+      {showResume && (
+        <div className="resume">
+          <span>Click the room to look around</span>
+        </div>
+      )}
+      {!hintSeen && onboarding >= 3 && aiming && !touch && (
+        <div className="control-hint">
+          <span>
+            <kbd>W</kbd>
+            <kbd>A</kbd>
+            <kbd>S</kbd>
+            <kbd>D</kbd> walk
+          </span>
+          <span>{lockUnavailable ? 'Right-drag to look' : 'Mouse to look'}</span>
+          <span>
+            <kbd>Tab</kbd> tools
+          </span>
+          <span>
+            <kbd>Esc</kbd> free cursor
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Toast() {
+  const toast = useAtelier((s) => s.toast);
+  const [shown, setShown] = useState<{ id: number; text: string } | null>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!toast) return;
+    setShown(toast);
+    setVisible(true);
+    const t = setTimeout(() => setVisible(false), 2200);
+    return () => clearTimeout(t);
+  }, [toast]);
+  return <div className={`toast glass ${visible ? 'on' : ''}`}>{shown?.text}</div>;
+}
+
+export function FocusHint() {
+  const focus = useAtelier((s) => s.focus);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    setOn(true);
+    const t = setTimeout(() => setOn(false), 2400);
+    return () => clearTimeout(t);
+  }, [focus]);
+  if (!focus) return null;
+  return <div className={`focus-hint ${on ? 'on' : ''}`}>Focus · press F to return</div>;
+}
+
+export function Gallery() {
+  const modal = useAtelier((s) => s.modal);
+  const set = useAtelier((s) => s.set);
+  const notify = useAtelier((s) => s.notify);
+  const [snaps, setSnaps] = useState<(Snapshot | null)[]>(Array(SNAPSHOT_SLOTS).fill(null));
+  const [thumbs, setThumbs] = useState<(string | null)[]>([]);
+  const [busy, setBusy] = useState<number | null>(null);
+
+  const refresh = async () => {
+    const l = await listSnapshots();
+    setSnaps(l);
+  };
+  useEffect(() => {
+    if (modal === 'gallery') void refresh();
+  }, [modal]);
+  useEffect(() => {
+    const urls = snaps.map((s) => (s?.thumb ? URL.createObjectURL(s.thumb) : null));
+    setThumbs(urls);
+    return () => urls.forEach((u) => u && URL.revokeObjectURL(u));
+  }, [snaps]);
+
+  if (modal !== 'gallery') return null;
+  const save = async (i: number) => {
+    setBusy(i);
+    const thumb = await captureThumb();
+    await storeSnapshot(i, thumb);
+    await refresh();
+    setBusy(null);
+    audio.tick('select');
+    notify('Room saved to the gallery');
+  };
+  const open = async (i: number) => {
+    setBusy(i);
+    await openSnapshot(i);
+    setBusy(null);
+    set({ modal: null });
+    audio.tick('select');
+    notify(`Opened ${snaps[i]?.name ?? 'room'}`);
+  };
+  const remove = async (i: number) => {
+    await deleteSnapshot(i);
+    await refresh();
+    audio.tick('soft');
+  };
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && set({ modal: null })}>
+      <div className="modal glass gallery" role="dialog" aria-label="Saved rooms">
+        <header>
+          <div>
+            <p className="eyebrow">Gallery</p>
+            <h2>Saved rooms</h2>
+          </div>
+          <button className="icon-btn" onClick={() => set({ modal: null })} aria-label="Close">
+            <Icon.close />
+          </button>
+        </header>
+        <p className="modal-note">Keep up to six versions of your room. Each one remembers every brushstroke, object and the light.</p>
+        <div className="slots">
+          {snaps.map((s, i) => (
+            <div className={`slot ${s ? 'filled' : ''} ${busy === i ? 'busy' : ''}`} key={i}>
+              {s ? (
+                <>
+                  <div className="slot-thumb" style={{ backgroundImage: thumbs[i] ? `url(${thumbs[i]})` : undefined }} />
+                  <div className="slot-meta">
+                    <strong>{s.name}</strong>
+                    <span>{new Date(s.date).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                  </div>
+                  <div className="slot-actions">
+                    <button className="ghost-btn" onClick={() => void open(i)}>
+                      Open
+                    </button>
+                    <button className="ghost-btn" onClick={() => void save(i)}>
+                      Replace
+                    </button>
+                    <button className="icon-btn" onClick={() => void remove(i)} aria-label="Delete snapshot">
+                      <Icon.trash size={16} />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button className="slot-empty" onClick={() => void save(i)}>
+                  <Icon.plus size={18} />
+                  <span>Save this room</span>
+                  <em>Slot {i + 1}</em>
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ResetDialog() {
+  const modal = useAtelier((s) => s.modal);
+  const set = useAtelier((s) => s.set);
+  const notify = useAtelier((s) => s.notify);
+  if (modal !== 'reset') return null;
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && set({ modal: null })}>
+      <div className="modal glass confirm" role="alertdialog" aria-label="Reset room">
+        <h2>Reset this room?</h2>
+        <p>All paint and placed objects will be cleared and the room returns to fresh plaster. Rooms saved in your gallery are kept.</p>
+        <div className="onb-actions">
+          <button className="text-btn" onClick={() => set({ modal: null })}>
+            Cancel
+          </button>
+          <button
+            className="primary-btn danger"
+            onClick={async () => {
+              await resetRoom();
+              set({ modal: null });
+              notify('The room has been reset');
+            }}
+          >
+            Reset room
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,683 @@
+/**
+ * Procedural texture generation. Every image in Atelier is drawn here with
+ * the 2D canvas API — nothing is downloaded.
+ *
+ * Tiles are generated at a known real-world size (metres) and a pixel density
+ * (pixels per metre), so a pattern always appears at a believable scale on
+ * whatever surface it is applied to.
+ */
+import type { TextureKind } from './palette';
+
+// ---------------------------------------------------------------- colour utils
+
+export type RGB = [number, number, number];
+
+export function hexToRgb(hex: string): RGB {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function rgbToHex([r, g, b]: RGB): string {
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+
+export function mix(a: string, b: string, t: number): string {
+  const A = hexToRgb(a);
+  const B = hexToRgb(b);
+  return rgbToHex([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]);
+}
+
+/** Lighten (t>0) or darken (t<0). */
+export function shade(hex: string, t: number): string {
+  return t >= 0 ? mix(hex, '#ffffff', t) : mix(hex, '#000000', -t);
+}
+
+export function luminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+export function rgba(hex: string, a: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// ---------------------------------------------------------------- randomness
+
+export function rng(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return ((s >>> 0) % 100000) / 100000;
+  };
+}
+
+function hashStr(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+// ---------------------------------------------------------------- canvas utils
+
+export function makeCanvas(w: number, h: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+export function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
+  return c.getContext('2d', { willReadFrequently: false })!;
+}
+
+/** Draw `fn` at (x,y) and at wrapped positions so the tile stays seamless. */
+function wrap(W: number, H: number, x: number, y: number, r: number, fn: (x: number, y: number) => void) {
+  for (const dx of [-W, 0, W]) {
+    for (const dy of [-H, 0, H]) {
+      const px = x + dx;
+      const py = y + dy;
+      if (px + r < 0 || px - r > W || py + r < 0 || py - r > H) continue;
+      fn(px, py);
+    }
+  }
+}
+
+function blob(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, a: number) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(color, a));
+  g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+/** Per-pixel grain, amplitude in 0..255 units. */
+function speckle(ctx: CanvasRenderingContext2D, W: number, H: number, amp: number, seed: number) {
+  const r = rng(seed);
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (r() - 0.5) * amp;
+    d[i] += n;
+    d[i + 1] += n;
+    d[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function cloudy(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  color: string,
+  count: number,
+  rMin: number,
+  rMax: number,
+  amount: number,
+  alpha: number,
+  seed: number,
+) {
+  const r = rng(seed);
+  for (let i = 0; i < count; i++) {
+    const x = r() * W;
+    const y = r() * H;
+    const rad = rMin + r() * (rMax - rMin);
+    const tone = shade(color, (r() - 0.5) * 2 * amount);
+    wrap(W, H, x, y, rad, (px, py) => blob(ctx, px, py, rad, tone, alpha * (0.4 + r() * 0.6)));
+  }
+}
+
+// ---------------------------------------------------------------- tiles
+
+/** Real-world repeat size of each tile, in metres. */
+const TILE_M: Record<TextureKind, [number, number]> = {
+  solid: [0.9, 0.9],
+  limewash: [1.6, 1.6],
+  plaster: [1.4, 1.4],
+  linen: [0.36, 0.36],
+  stripes: [0.32, 0.32],
+  polka: [0.16, 0.16],
+  herringbone: [0.56, 0.56],
+  oak: [0.76, 2.4],
+  travertine: [1.2, 0.6],
+  zellige: [0.6, 0.6],
+  metal: [0.6, 0.6],
+};
+
+const tileCache = new Map<string, HTMLCanvasElement>();
+
+export function getTile(kind: TextureKind, color: string, ppm: number): HTMLCanvasElement {
+  const key = `${kind}|${color}|${Math.round(ppm)}`;
+  const hit = tileCache.get(key);
+  if (hit) return hit;
+  const [mw, mh] = TILE_M[kind];
+  const W = Math.max(8, Math.round(mw * ppm));
+  const H = Math.max(8, Math.round(mh * ppm));
+  const c = makeCanvas(W, H);
+  const ctx = ctx2d(c);
+  const seed = hashStr(key);
+  drawTile(ctx, kind, color, W, H, ppm, seed);
+  if (tileCache.size > 80) tileCache.delete(tileCache.keys().next().value!);
+  tileCache.set(key, c);
+  return c;
+}
+
+function drawTile(
+  ctx: CanvasRenderingContext2D,
+  kind: TextureKind,
+  color: string,
+  W: number,
+  H: number,
+  ppm: number,
+  seed: number,
+) {
+  const r = rng(seed);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, W, H);
+  const m = (v: number) => v * ppm; // metres → px
+
+  switch (kind) {
+    case 'solid': {
+      cloudy(ctx, W, H, color, 26, m(0.12), m(0.35), 0.035, 0.35, seed);
+      speckle(ctx, W, H, 5, seed + 1);
+      break;
+    }
+    case 'plaster': {
+      cloudy(ctx, W, H, color, 40, m(0.15), m(0.5), 0.07, 0.45, seed);
+      // trowel marks: soft arcs
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 26; i++) {
+        const x = r() * W;
+        const y = r() * H;
+        const rad = m(0.15 + r() * 0.3);
+        const a0 = r() * Math.PI * 2;
+        wrap(W, H, x, y, rad, (px, py) => {
+          ctx.strokeStyle = rgba(shade(color, r() > 0.5 ? 0.12 : -0.07), 0.18);
+          ctx.lineWidth = m(0.02 + r() * 0.05);
+          ctx.beginPath();
+          ctx.arc(px, py, rad, a0, a0 + 0.6 + r() * 0.8);
+          ctx.stroke();
+        });
+      }
+      speckle(ctx, W, H, 7, seed + 2);
+      break;
+    }
+    case 'limewash': {
+      cloudy(ctx, W, H, color, 70, m(0.1), m(0.45), 0.13, 0.4, seed);
+      // brushy crossing strokes
+      for (let i = 0; i < 90; i++) {
+        const x = r() * W;
+        const y = r() * H;
+        const len = m(0.2 + r() * 0.35);
+        const ang = (r() > 0.5 ? 1 : -1) * (0.5 + r() * 0.5);
+        wrap(W, H, x, y, len, (px, py) => {
+          ctx.strokeStyle = rgba(shade(color, (r() - 0.45) * 0.2), 0.07);
+          ctx.lineWidth = m(0.04 + r() * 0.06);
+          ctx.beginPath();
+          ctx.moveTo(px - Math.cos(ang) * len * 0.5, py - Math.sin(ang) * len * 0.5);
+          ctx.quadraticCurveTo(px, py + m(0.04), px + Math.cos(ang) * len * 0.5, py + Math.sin(ang) * len * 0.5);
+          ctx.stroke();
+        });
+      }
+      speckle(ctx, W, H, 6, seed + 3);
+      break;
+    }
+    case 'linen': {
+      const step = Math.max(2, m(0.006));
+      for (let y = 0; y < H; y += step) {
+        ctx.fillStyle = rgba(shade(color, (r() - 0.5) * 0.12), 0.55);
+        ctx.fillRect(0, y, W, step * (0.4 + r() * 0.3));
+      }
+      for (let x = 0; x < W; x += step) {
+        ctx.fillStyle = rgba(shade(color, (r() - 0.5) * 0.12), 0.4);
+        ctx.fillRect(x, 0, step * (0.4 + r() * 0.3), H);
+      }
+      // slubs
+      for (let i = 0; i < 40; i++) {
+        const y = r() * H;
+        const x = r() * W;
+        ctx.fillStyle = rgba(shade(color, r() > 0.5 ? 0.12 : -0.1), 0.35);
+        ctx.fillRect(x, y, m(0.03 + r() * 0.08), step * 0.6);
+      }
+      speckle(ctx, W, H, 6, seed + 4);
+      break;
+    }
+    case 'stripes': {
+      const light = luminance(color) > 0.55;
+      const alt = light ? shade(color, -0.09) : shade(color, 0.16);
+      ctx.fillStyle = alt;
+      ctx.fillRect(W / 2, 0, W / 2, H);
+      ctx.fillStyle = rgba(light ? shade(color, -0.2) : shade(color, 0.28), 0.8);
+      ctx.fillRect(W / 2 - Math.max(1, m(0.004)), 0, Math.max(1, m(0.004)), H);
+      ctx.fillRect(W - Math.max(1, m(0.004)), 0, Math.max(1, m(0.004)), H);
+      speckle(ctx, W, H, 4, seed + 5);
+      break;
+    }
+    case 'polka': {
+      const light = luminance(color) > 0.55;
+      const dot = light ? shade(color, -0.16) : shade(color, 0.24);
+      ctx.fillStyle = dot;
+      const rad = Math.max(1.2, m(0.011));
+      const pts: [number, number][] = [
+        [0, 0],
+        [W, 0],
+        [0, H],
+        [W, H],
+        [W / 2, H / 2],
+      ];
+      for (const [x, y] of pts) {
+        ctx.beginPath();
+        ctx.arc(x, y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      speckle(ctx, W, H, 4, seed + 6);
+      break;
+    }
+    case 'herringbone': {
+      const n = 4;
+      const w = W / (2 * n);
+      const T = W;
+      ctx.fillStyle = shade(color, -0.35);
+      ctx.fillRect(0, 0, W, H);
+      const plank = (x: number, y: number, pw: number, ph: number, vertical: boolean) => {
+        const tone = shade(color, (r() - 0.5) * 0.22);
+        ctx.fillStyle = tone;
+        ctx.fillRect(x + 0.6, y + 0.6, pw - 1.2, ph - 1.2);
+        ctx.strokeStyle = rgba(shade(tone, -0.25), 0.25);
+        ctx.lineWidth = 1;
+        const lines = 5;
+        for (let i = 0; i < lines; i++) {
+          ctx.beginPath();
+          if (vertical) {
+            const gx = x + ((i + r() * 0.8) / lines) * pw;
+            ctx.moveTo(gx, y + 1);
+            ctx.lineTo(gx + (r() - 0.5) * 2, y + ph - 1);
+          } else {
+            const gy = y + ((i + r() * 0.8) / lines) * ph;
+            ctx.moveTo(x + 1, gy);
+            ctx.lineTo(x + pw - 1, gy + (r() - 0.5) * 2);
+          }
+          ctx.stroke();
+        }
+      };
+      for (let m2 = -2; m2 <= 2; m2++) {
+        for (let k = -2 * n; k <= 4 * n; k++) {
+          const ox = m2 * T;
+          const hx = ox + k * w;
+          const hy = k * w;
+          for (const dy of [-T, 0, T]) {
+            plank(hx, hy + dy, n * w, w, false);
+            plank(hx + n * w, hy - (n - 1) * w + dy, w, n * w, true);
+          }
+        }
+      }
+      speckle(ctx, W, H, 5, seed + 7);
+      break;
+    }
+    case 'oak': {
+      const cols = 4;
+      const bw = W / cols;
+      for (let c = 0; c < cols; c++) {
+        let y = -r() * H;
+        const x0 = c * bw;
+        while (y < H) {
+          const len = m(0.9 + r() * 1.3);
+          const tone = shade(color, (r() - 0.5) * 0.18);
+          const draw = (yy: number) => {
+            ctx.fillStyle = tone;
+            ctx.fillRect(x0, yy, bw, len);
+            // grain
+            for (let g = 0; g < 14; g++) {
+              const gx = x0 + r() * bw;
+              ctx.strokeStyle = rgba(shade(tone, r() > 0.4 ? -0.18 : 0.1), 0.18 + r() * 0.2);
+              ctx.lineWidth = Math.max(0.5, m(0.0015 + r() * 0.003));
+              ctx.beginPath();
+              ctx.moveTo(gx, yy);
+              const amp = m(0.004 + r() * 0.01);
+              const fq = 2 + r() * 4;
+              for (let t = 0; t <= 1.0001; t += 0.05) {
+                ctx.lineTo(gx + Math.sin(t * fq + g) * amp, yy + t * len);
+              }
+              ctx.stroke();
+            }
+            if (r() > 0.75) {
+              const kx = x0 + bw * (0.2 + r() * 0.6);
+              const ky = yy + len * (0.2 + r() * 0.6);
+              ctx.fillStyle = rgba(shade(tone, -0.3), 0.35);
+              ctx.beginPath();
+              ctx.ellipse(kx, ky, m(0.008), m(0.02), 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // board ends and seams
+            ctx.fillStyle = rgba(shade(color, -0.45), 0.7);
+            ctx.fillRect(x0, yy, bw, Math.max(1, m(0.002)));
+            ctx.fillRect(x0, yy, Math.max(1, m(0.0025)), len);
+          };
+          draw(y);
+          if (y < 0) draw(y + H);
+          if (y + len > H) draw(y - H);
+          y += len;
+        }
+      }
+      speckle(ctx, W, H, 5, seed + 8);
+      break;
+    }
+    case 'travertine': {
+      const tw = W / 2;
+      const th = H / 2;
+      for (let row = 0; row < 2; row++) {
+        for (let col = -1; col < 3; col++) {
+          const x = col * tw + (row % 2 ? tw / 2 : 0);
+          const y = row * th;
+          const tone = shade(color, (r() - 0.5) * 0.08);
+          ctx.fillStyle = tone;
+          ctx.fillRect(x, y, tw, th);
+          for (let v = 0; v < 9; v++) {
+            const vy = y + r() * th;
+            ctx.strokeStyle = rgba(shade(tone, r() > 0.5 ? 0.1 : -0.12), 0.35);
+            ctx.lineWidth = Math.max(0.6, m(0.002 + r() * 0.006));
+            ctx.beginPath();
+            ctx.moveTo(x, vy);
+            for (let t = 0; t <= 1.0001; t += 0.1) ctx.lineTo(x + t * tw, vy + Math.sin(t * 6 + v) * m(0.006));
+            ctx.stroke();
+          }
+          for (let p = 0; p < 30; p++) {
+            ctx.fillStyle = rgba(shade(tone, -0.28), 0.4);
+            ctx.fillRect(x + r() * tw, y + r() * th, Math.max(1, m(0.006 * r())), Math.max(1, m(0.002)));
+          }
+        }
+      }
+      ctx.fillStyle = rgba(shade(color, 0.12), 0.9);
+      const j = Math.max(1, m(0.003));
+      ctx.fillRect(0, 0, W, j);
+      ctx.fillRect(0, th, W, j);
+      for (let row = 0; row < 2; row++) {
+        for (let col = -1; col < 3; col++) {
+          ctx.fillRect(col * tw + (row % 2 ? tw / 2 : 0), row * th, j, th);
+        }
+      }
+      speckle(ctx, W, H, 6, seed + 9);
+      break;
+    }
+    case 'zellige': {
+      const n = 6;
+      const s = W / n;
+      const grout = Math.max(1, m(0.003));
+      ctx.fillStyle = shade(color, 0.3);
+      ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < n; k++) {
+          const tone = shade(color, (r() - 0.5) * 0.24);
+          const x = i * s + grout / 2;
+          const y = k * s + grout / 2;
+          const sz = s - grout;
+          const g = ctx.createRadialGradient(
+            x + sz * (0.3 + r() * 0.4),
+            y + sz * (0.3 + r() * 0.4),
+            0,
+            x + sz / 2,
+            y + sz / 2,
+            sz * 0.8,
+          );
+          g.addColorStop(0, shade(tone, 0.1));
+          g.addColorStop(0.7, tone);
+          g.addColorStop(1, shade(tone, -0.18));
+          ctx.fillStyle = g;
+          ctx.fillRect(x, y, sz, sz);
+        }
+      }
+      speckle(ctx, W, H, 4, seed + 10);
+      break;
+    }
+    case 'metal': {
+      for (let i = 0; i < H * 1.2; i++) {
+        const y = r() * H;
+        ctx.fillStyle = rgba(shade(color, (r() - 0.5) * 0.25), 0.25);
+        ctx.fillRect(0, y, W, Math.max(0.6, r() * 1.4));
+      }
+      speckle(ctx, W, H, 4, seed + 11);
+      break;
+    }
+  }
+}
+
+/** Fill a region with a world-anchored pattern. */
+export function fillPattern(
+  ctx: CanvasRenderingContext2D,
+  kind: TextureKind,
+  color: string,
+  ppm: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  const tile = getTile(kind, color, ppm);
+  const pat = ctx.createPattern(tile, 'repeat')!;
+  ctx.fillStyle = pat;
+  ctx.fillRect(x, y, w, h);
+}
+
+// ---------------------------------------------------------------- bump maps
+
+export type BumpKind = 'plaster' | 'wood' | 'fabric' | 'none';
+
+/** Size (m) one bump tile covers. */
+export const BUMP_M: Record<BumpKind, number> = { plaster: 1.2, wood: 0.8, fabric: 0.12, none: 1 };
+
+const bumpCache = new Map<BumpKind, HTMLCanvasElement>();
+
+export function getBumpCanvas(kind: BumpKind): HTMLCanvasElement {
+  const hit = bumpCache.get(kind);
+  if (hit) return hit;
+  const S = kind === 'none' ? 4 : 512;
+  const c = makeCanvas(S, S);
+  const ctx = ctx2d(c);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, S, S);
+  const r = rng(77 + kind.length);
+  if (kind === 'plaster') {
+    cloudy(ctx, S, S, '#808080', 160, 8, 70, 0.35, 0.5, 31);
+    cloudy(ctx, S, S, '#808080', 500, 2, 8, 0.3, 0.45, 32);
+    speckle(ctx, S, S, 10, 33);
+    soften(c, 1.2);
+  } else if (kind === 'wood') {
+    for (let i = 0; i < 220; i++) {
+      const x = r() * S;
+      ctx.strokeStyle = rgba(r() > 0.5 ? '#000000' : '#ffffff', 0.08 + r() * 0.1);
+      ctx.lineWidth = 0.6 + r() * 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      for (let t = 0; t <= 1.0001; t += 0.05) ctx.lineTo(x + Math.sin(t * Math.PI * 2 * 2 + i) * 3, t * S);
+      ctx.stroke();
+    }
+    speckle(ctx, S, S, 6, 34);
+    soften(c, 0.8);
+  } else if (kind === 'fabric') {
+    const step = 8;
+    for (let y = 0; y < S; y += step) {
+      for (let x = 0; x < S; x += step) {
+        const odd = ((x + y) / step) % 2 === 0;
+        const g = ctx.createLinearGradient(x, y, odd ? x + step : x, odd ? y : y + step);
+        g.addColorStop(0, '#5a5a5a');
+        g.addColorStop(0.5, '#b0b0b0');
+        g.addColorStop(1, '#5a5a5a');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y, step, step);
+      }
+    }
+    speckle(ctx, S, S, 8, 35);
+    soften(c, 0.8);
+  }
+  bumpCache.set(kind, c);
+  return c;
+}
+
+/** Blur a canvas in place (wrap-aware enough for soft bump detail). */
+function soften(c: HTMLCanvasElement, px: number) {
+  const tmp = makeCanvas(c.width, c.height);
+  const t = ctx2d(tmp);
+  t.filter = `blur(${px}px)`;
+  t.drawImage(c, 0, 0);
+  const ctx = ctx2d(c);
+  ctx.drawImage(tmp, 0, 0);
+}
+
+// ---------------------------------------------------------------- special bases
+
+/** A woven wool rug: field, border bands and soft fibre noise. */
+export function drawRug(ctx: CanvasRenderingContext2D, x: number, y: number, W: number, H: number, ppm: number, color: string) {
+  const r = rng(991);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, W, H);
+  cloudy(ctx, W, H, color, 60, ppm * 0.1, ppm * 0.4, 0.05, 0.4, 992);
+  const band = (inset: number, width: number, col: string) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = width;
+    ctx.strokeRect(inset + width / 2, inset + width / 2, W - inset * 2 - width, H - inset * 2 - width);
+  };
+  band(ppm * 0.12, ppm * 0.035, rgba(shade(color, -0.22), 0.7));
+  band(ppm * 0.19, ppm * 0.008, rgba(shade(color, -0.22), 0.6));
+  // fibre
+  for (let i = 0; i < W * H * 0.02; i++) {
+    ctx.fillStyle = rgba(shade(color, (r() - 0.5) * 0.3), 0.2);
+    ctx.fillRect(r() * W, r() * H, 1, 1 + r() * 3);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- artwork
+
+const ART_TONES = ['#c9b79c', '#a4644b', '#6d7258', '#9aabb5', '#363533', '#e2c3b6', '#c49a52', '#efe9df', '#7f9488'];
+
+/** Quiet abstract compositions for framed artwork. */
+export function makeArtwork(seed: number, w = 512, h = 640): HTMLCanvasElement {
+  const c = makeCanvas(w, h);
+  const ctx = ctx2d(c);
+  const r = rng(seed * 7919 + 13);
+  const pick = () => ART_TONES[Math.floor(r() * ART_TONES.length)];
+  const ground = r() > 0.4 ? '#efe9df' : mix(pick(), '#efe9df', 0.6);
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, 0, w, h);
+  const style = seed % 4;
+  if (style === 0) {
+    // stacked arcs
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = pick();
+      ctx.beginPath();
+      const cx = w * (0.3 + r() * 0.4);
+      const cy = h * (0.35 + i * 0.2);
+      ctx.arc(cx, cy, w * (0.15 + r() * 0.15), Math.PI, 0);
+      ctx.fill();
+    }
+  } else if (style === 1) {
+    // colour-field rectangles
+    let y = h * 0.1;
+    while (y < h * 0.85) {
+      const hh = h * (0.12 + r() * 0.25);
+      ctx.fillStyle = rgba(pick(), 0.85);
+      ctx.fillRect(w * 0.1, y, w * 0.8, Math.min(hh, h * 0.9 - y));
+      y += hh + h * 0.03;
+    }
+  } else if (style === 2) {
+    // sun over horizon
+    ctx.fillStyle = pick();
+    ctx.fillRect(0, h * 0.62, w, h * 0.38);
+    ctx.fillStyle = pick();
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.42, w * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba(pick(), 0.6);
+    ctx.fillRect(0, h * 0.74, w, h * 0.04);
+  } else {
+    // botanical line drawing
+    ctx.strokeStyle = '#363533';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5, h * 0.88);
+    ctx.bezierCurveTo(w * 0.45, h * 0.6, w * 0.6, h * 0.4, w * 0.5, h * 0.15);
+    ctx.stroke();
+    for (let i = 0; i < 7; i++) {
+      const t = 0.25 + i * 0.09;
+      const side = i % 2 ? 1 : -1;
+      const sx = w * 0.5 + side * 4;
+      const sy = h * (0.88 - t * 0.75);
+      ctx.fillStyle = rgba(pick(), 0.8);
+      ctx.beginPath();
+      ctx.ellipse(sx + side * w * 0.09, sy, w * 0.1, w * 0.035, side * -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // paper grain
+  cloudy(ctx, w, h, '#d8d0c2', 40, 20, 90, 0.1, 0.12, seed);
+  speckle(ctx, w, h, 8, seed + 1);
+  return c;
+}
+
+// ---------------------------------------------------------------- exterior
+
+/** Distant sky and treeline seen through the window (grey-scale lit by tint). */
+export function makeGardenLayer(kind: 'far' | 'near'): HTMLCanvasElement {
+  const W = 1024;
+  const H = 512;
+  const c = makeCanvas(W, H);
+  const ctx = ctx2d(c);
+  const r = rng(kind === 'far' ? 5 : 9);
+  if (kind === 'far') {
+    // distant treeline, very soft
+    ctx.filter = 'blur(10px)';
+    for (let i = 0; i < 70; i++) {
+      const x = r() * W;
+      const y = H * (0.58 + r() * 0.12);
+      const rad = 30 + r() * 70;
+      ctx.fillStyle = rgba(mix('#7d8f6e', '#a9b8a0', r()), 0.85);
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#8c9a78';
+    ctx.fillRect(0, H * 0.7, W, H * 0.3);
+    ctx.filter = 'none';
+  } else {
+    ctx.clearRect(0, 0, W, H);
+    ctx.filter = 'blur(6px)';
+    // near foliage at bottom and sides
+    for (let i = 0; i < 160; i++) {
+      const side = r();
+      let x: number;
+      let y: number;
+      if (side < 0.55) {
+        x = r() * W;
+        y = H * (0.72 + r() * 0.3);
+      } else if (side < 0.78) {
+        x = r() * W * 0.18;
+        y = r() * H;
+      } else {
+        x = W - r() * W * 0.22;
+        y = H * 0.1 + r() * H;
+      }
+      const rad = 14 + r() * 46;
+      ctx.fillStyle = rgba(mix('#4f6146', '#93a57f', r()), 0.9);
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.filter = 'none';
+  }
+  return c;
+}
+
+/** Soft round sprite for dust motes. */
+export function makeSoftDot(): HTMLCanvasElement {
+  const c = makeCanvas(64, 64);
+  const ctx = ctx2d(c);
+  blob(ctx, 32, 32, 32, '#ffffff', 1);
+  return c;
+}
