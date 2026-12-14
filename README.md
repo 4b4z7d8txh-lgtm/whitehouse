@@ -36,16 +36,20 @@ High turns them back up on a fast phone.
 
 ## Controls
 
+Atelier has two modes, switched with the **Walk / Paint** toggle in the top-right
+corner (or **Space** on a keyboard). Walk is for moving around and looking. Paint
+adds aiming, the tool dock and decorating.
+
 | | Desktop | Touch |
 |---|---|---|
-| Look | Click the room to capture the mouse, then move it | Drag on the right side |
-| Walk | W A S D or arrow keys, Shift to walk faster | Left-thumb stick (touch anywhere on the left) |
-| Act | Click (hold and drag to paint) | Tap; touch and hold, then drag, to paint strokes |
+| Look | Click the room to capture the mouse, then move it | Drag one finger: the view follows your finger (drag left to turn right, drag down to look up) |
+| Walk | W A S D or arrow keys, Shift to walk faster | Walk mode: two fingers, slide up to go forward and down to go back |
+| Act (Paint mode) | Click (hold and drag to paint) | Tap; touch and hold, then drag, to paint strokes |
 | Tools | Tab, or the handle at the bottom | The handle at the bottom |
-| Brush size | Scroll, or `[` `]` | Pinch |
+| Brush size | Scroll, or `[` `]` | Pinch (Paint mode) |
 | Rotate object | R / Q, or scroll while placing | Inspector buttons |
 | Undo / redo | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Dock buttons |
-| Focus mode | F | Top bar button |
+| Focus mode | F | Settings menu |
 | Free the cursor | Esc | — |
 
 Tool shortcuts: 1 Brush · 2 Roller · 3 Spray · 4 Fill · 5 Eraser · 6 Texture ·

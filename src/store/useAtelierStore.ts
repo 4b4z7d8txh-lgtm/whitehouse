@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { registry } from '../systems/registry';
 import type { FinishKind, TextureKind } from '../lib/palette';
 
 export type Tool =
@@ -38,6 +39,7 @@ export interface PlacedObject {
 }
 
 export type Quality = 'balanced' | 'high' | 'ultra';
+export type Mode = 'walk' | 'paint';
 export type Phase = 'title' | 'intro' | 'studio';
 export type Modal = null | 'gallery' | 'reset' | 'menu';
 
@@ -49,6 +51,8 @@ export interface CameraPose {
 
 interface State {
   phase: Phase;
+  /** Walk: move and look only. Paint: aim, paint and decorate. */
+  mode: Mode;
   ready: boolean;
   tool: Tool;
   color: string;
@@ -88,6 +92,7 @@ let toastId = 0;
 
 export const useAtelier = create<State>((set) => ({
   phase: 'title',
+  mode: 'walk',
   ready: false,
   tool: 'brush',
   color: '#a9b39a',
@@ -127,4 +132,22 @@ export const getState = () => useAtelier.getState();
 
 export function newId() {
   return Math.random().toString(36).slice(2, 10);
+}
+
+/** Switch between walking and painting, tidying up anything paint-only. */
+export function setMode(mode: Mode) {
+  const s = getState();
+  if (s.mode === mode) return;
+  if (mode === 'walk') {
+    // put a carried object back where it came from
+    const o = s.carryingId ? s.objects.find((x) => x.id === s.carryingId) : null;
+    const root = o ? registry.placed.get(o.id) : null;
+    if (o && root) {
+      root.position.set(...o.position);
+      root.quaternion.set(...o.quaternion);
+    }
+    s.set({ mode, dockOpen: false, selectedId: null, carryingId: null, hoverLabel: null });
+  } else {
+    s.set({ mode });
+  }
 }

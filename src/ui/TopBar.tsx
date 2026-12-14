@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
 import { timeLabel } from '../lib/daylight';
-import { useAtelier, type Quality } from '../store/useAtelierStore';
+import { input } from '../controls/input';
+import { setMode, useAtelier, type Quality } from '../store/useAtelierStore';
 import { exportImage } from './actions';
 import { Icon } from './Icons';
 import { Tip } from './Tip';
@@ -74,12 +75,12 @@ export function TopBar() {
             <Icon.camera />
           </button>
         </Tip>
-        <Tip text="Focus — hide everything (F)" side="bottom">
+        <Tip text="Focus — hide everything (F)" side="bottom" className="wide-only">
           <button className="icon-btn" onClick={() => set({ focus: true, dockOpen: false })} aria-label="Focus mode">
             <Icon.focus />
           </button>
         </Tip>
-        <Tip text={muted ? 'Sound off' : 'Sound on'} side="bottom">
+        <Tip text={muted ? 'Sound off' : 'Sound on'} side="bottom" className="wide-only">
           <button
             className="icon-btn"
             onClick={() => {
@@ -93,6 +94,7 @@ export function TopBar() {
         </Tip>
         <Menu />
       </div>
+      <ModeToggle />
     </header>
   );
 }
@@ -102,6 +104,7 @@ function Menu() {
   const quality = useAtelier((s) => s.quality);
   const headBob = useAtelier((s) => s.headBob);
   const tod = useAtelier((s) => s.timeOfDay);
+  const muted = useAtelier((s) => s.muted);
   const set = useAtelier((s) => s.set);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -139,6 +142,18 @@ function Menu() {
               ))}
             </div>
           </div>
+          <label className="toggle narrow-only">
+            <span>Sound</span>
+            <input
+              type="checkbox"
+              checked={!muted}
+              onChange={(e) => {
+                audio.setMuted(!e.target.checked);
+                set({ muted: !e.target.checked });
+              }}
+            />
+            <i />
+          </label>
           <label className="toggle">
             <span>Gentle head movement</span>
             <input type="checkbox" checked={headBob} onChange={(e) => set({ headBob: e.target.checked })} />
@@ -153,6 +168,15 @@ function Menu() {
           >
             Show the introduction again
           </button>
+          <button
+            className="menu-item narrow-only"
+            onClick={() => {
+              set({ focus: true, dockOpen: false });
+              setOpen(false);
+            }}
+          >
+            Focus — hide everything
+          </button>
           <div className="menu-sep" />
           <button
             className="menu-item danger"
@@ -165,6 +189,31 @@ function Menu() {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Walk / Paint switch — always in the top-right corner. */
+export function ModeToggle() {
+  const mode = useAtelier((s) => s.mode);
+  const pick = (m: 'walk' | 'paint') => {
+    if (m === mode) return;
+    input.primary = false;
+    input.stick.set(0, 0);
+    setMode(m);
+    audio.tick('soft');
+  };
+  return (
+    <div className="mode-toggle glass" role="radiogroup" aria-label="Mode">
+      <span className={`mode-thumb ${mode}`} aria-hidden />
+      <button role="radio" aria-checked={mode === 'walk'} className={mode === 'walk' ? 'on' : ''} onClick={() => pick('walk')}>
+        <Icon.walk size={16} />
+        <span>Walk</span>
+      </button>
+      <button role="radio" aria-checked={mode === 'paint'} className={mode === 'paint' ? 'on' : ''} onClick={() => pick('paint')}>
+        <Icon.brush size={16} />
+        <span>Paint</span>
+      </button>
     </div>
   );
 }

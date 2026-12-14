@@ -3,7 +3,7 @@ import { audio } from '../lib/audio';
 import { history } from '../lib/history';
 import { swatchName } from '../lib/palette';
 import { CATALOGUE, OBJECT_ORDER } from '../scene/Decor';
-import { getState, useAtelier, type Tool } from '../store/useAtelierStore';
+import { getState, setMode, useAtelier, type Tool } from '../store/useAtelierStore';
 import { Icon, type IconName } from './Icons';
 import { MaterialInspector } from './MaterialInspector';
 import { Tip } from './Tip';
@@ -22,6 +22,7 @@ export const TOOLS: { id: Tool; name: string; hint: string; icon: IconName }[] =
 
 export function selectTool(id: Tool) {
   const s = getState();
+  setMode('paint');
   s.set({ tool: id, carryingId: null });
   audio.tick('ui');
 }
@@ -44,6 +45,7 @@ export function doRedo() {
 export function toggleDock(open?: boolean) {
   const s = getState();
   const next = open ?? !s.dockOpen;
+  if (next) setMode('paint');
   s.set({ dockOpen: next });
   if (next && document.pointerLockElement) document.exitPointerLock();
   if (!next && !s.lockUnavailable && !s.touch && s.phase === 'studio') {
@@ -68,11 +70,12 @@ export function ToolDock() {
   const canRedo = useAtelier((s) => s.canRedo);
   const touch = useAtelier((s) => s.touch);
   const set = useAtelier((s) => s.set);
+  const mode = useAtelier((s) => s.mode);
   const current = TOOLS.find((t) => t.id === tool)!;
   const CurIcon = Icon[current.icon];
 
   return (
-    <div className={`dock-wrap ${open ? 'open' : ''}`}>
+    <div className={`dock-wrap ${open ? 'open' : ''} ${mode === 'walk' ? 'away' : ''}`} aria-hidden={mode === 'walk'}>
       <div className="dock glass" aria-hidden={!open}>
         <div className="dock-tools">
           {TOOLS.map((t, i) => {

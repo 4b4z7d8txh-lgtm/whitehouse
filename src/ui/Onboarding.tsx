@@ -5,17 +5,17 @@ const STEPS = [
   {
     title: 'Walk',
     desk: 'Use W A S D or the arrow keys to move through the room. Hold Shift to walk a little faster.',
-    touch: 'Place your left thumb anywhere on the left of the screen and slide it to walk.',
+    touch: 'Put two fingers on the screen and slide them up to walk forward, or down to step back.',
   },
   {
     title: 'Look',
     desk: 'Click the room, then move the mouse to look around. Press Esc whenever you want the cursor back.',
-    touch: 'Drag with your right thumb to look around the room.',
+    touch: 'Drag with one finger to look around — the view follows your finger, like turning a photo.',
   },
   {
     title: 'Decorate',
-    desk: 'Aim at any surface and click to paint it. Press Tab for tools, colours, textures and objects.',
-    touch: 'Tap a surface to paint it, or touch and hold, then drag, to paint strokes. Open Tools at the bottom for colours, textures and objects. Pinch to change the brush size.',
+    desk: 'Switch to Paint with the toggle at the top right, or press Space. Aim at any surface and click to paint. Press Tab for tools, colours, textures and objects.',
+    touch: 'Switch to Paint with the toggle at the top right. Tap a surface to paint it, or touch and hold, then drag, for strokes. Open Tools at the bottom for colours, textures and objects.',
   },
 ];
 

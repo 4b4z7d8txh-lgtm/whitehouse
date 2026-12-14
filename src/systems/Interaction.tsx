@@ -37,7 +37,7 @@ function edgesFor(mesh: THREE.Mesh) {
 
 export function canAim() {
   const s = getState();
-  return s.phase === 'studio' && !s.modal && !s.focus && (s.locked || s.lockUnavailable) && !s.exporting;
+  return s.phase === 'studio' && s.mode === 'paint' && !s.modal && !s.focus && (s.locked || s.lockUnavailable) && !s.exporting;
 }
 
 /** Aims, outlines the hovered surface, and draws the brush cursor. */

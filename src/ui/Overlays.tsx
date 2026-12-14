@@ -45,12 +45,13 @@ export function Hud() {
   const onboarding = useAtelier((s) => s.onboardingStep);
   const carrying = useAtelier((s) => s.carryingId);
   const selected = useAtelier((s) => s.selectedId);
+  const mode = useAtelier((s) => s.mode);
   if (phase !== 'studio') return null;
   const aiming = locked || lockUnavailable;
   const showResume = !aiming && !dockOpen && !modal && onboarding >= 3 && !selected;
   return (
     <>
-      {aiming && !lockUnavailable && (
+      {aiming && !lockUnavailable && mode === 'paint' && (
         <div className={`crosshair ${label ? 'on' : ''}`}>
           <i />
         </div>
@@ -71,6 +72,9 @@ export function Hud() {
             <kbd>D</kbd> walk
           </span>
           <span>{lockUnavailable ? 'Right-drag to look' : 'Mouse to look'}</span>
+          <span>
+            <kbd>Space</kbd> walk / paint
+          </span>
           <span>
             <kbd>Tab</kbd> tools
           </span>
