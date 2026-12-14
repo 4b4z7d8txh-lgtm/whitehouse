@@ -107,7 +107,7 @@ export function MaterialInspector() {
   );
 }
 
-function TextureThumb({ kind, color }: { kind: TextureKind; color: string }) {
+export function TextureThumb({ kind, color }: { kind: TextureKind; color: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!;

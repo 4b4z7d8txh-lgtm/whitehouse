@@ -5,12 +5,12 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { LITE } from '../lib/device';
 import { daylight, daylightState, sampleDaylight } from '../lib/daylight';
-import { getState, useAtelier } from '../store/useAtelierStore';
+import { getState } from '../store/useAtelierStore';
 import { LAMP, WINDOW, HALF_D } from './layout';
 
 RectAreaLightUniformsLib.init();
 
-const SHADOW_SIZE = { low: 512, balanced: 1024, high: 2048, ultra: 4096 } as const;
+const SHADOW_SIZE = 1024;
 const POOL = 3;
 const BOUNCE = new THREE.Color('#d8c3ad');
 
@@ -20,7 +20,6 @@ export const lampBulbs: THREE.Vector3[] = [];
 export const lampShades = new Set<THREE.MeshStandardMaterial>();
 
 export function Lighting() {
-  const quality = useAtelier((s) => s.quality);
   const sun = useRef<THREE.DirectionalLight>(null!);
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const rect = useRef<THREE.RectAreaLight>(null!);
@@ -41,12 +40,12 @@ export function Lighting() {
 
   useEffect(() => {
     const s = sun.current.shadow;
-    const size = quality === 'low' ? 512 : LITE ? (quality === 'ultra' ? 2048 : 1024) : SHADOW_SIZE[quality];
+    const size = SHADOW_SIZE;
     s.mapSize.set(size, size);
-    s.radius = quality === 'low' ? 2 : quality === 'balanced' ? 3 : 5;
+    s.radius = 3;
     s.map?.dispose();
     s.map = null;
-  }, [quality]);
+  }, []);
 
   useEffect(() => {
     rect.current.lookAt(0, (WINDOW.y0 + WINDOW.y1) / 2, 2);

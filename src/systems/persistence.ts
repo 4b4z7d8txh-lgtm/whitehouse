@@ -1,4 +1,3 @@
-import { LITE } from '../lib/device';
 import { introPlan } from '../controls/FirstPersonControls';
 import { rig } from '../controls/input';
 import { audio } from '../lib/audio';
@@ -23,7 +22,7 @@ export function currentDoc(): DocCore {
       s.phase === 'studio'
         ? { position: [rig.position.x, EYE, rig.position.z], yaw: rig.yaw, pitch: rig.pitch }
         : savedCamera,
-    settings: { muted: s.muted, headBob: s.headBob, quality: s.quality },
+    settings: { muted: s.muted, headBob: s.headBob },
     onboardingDone: s.onboardingStep >= 3,
     hintSeen: s.hintSeen,
   };
@@ -41,8 +40,6 @@ function applyDoc(doc: RoomDoc, includeSettings: boolean) {
       ? {
           muted: doc.settings?.muted ?? false,
           headBob: doc.settings?.headBob ?? true,
-          // phones always open on Low so a heavy setting can never stop the app opening
-          quality: LITE ? 'low' : (doc.settings?.quality ?? 'balanced'),
           onboardingStep: doc.onboardingDone ? 3 : 0,
           hintSeen: !!doc.hintSeen,
         }
@@ -92,7 +89,6 @@ export function startAutosave() {
       s.roomName !== p.roomName ||
       s.muted !== p.muted ||
       s.headBob !== p.headBob ||
-      s.quality !== p.quality ||
       s.onboardingStep !== p.onboardingStep ||
       s.hintSeen !== p.hintSeen
     )

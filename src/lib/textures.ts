@@ -146,6 +146,10 @@ const TILE_M: Record<TextureKind, [number, number]> = {
   travertine: [1.2, 0.6],
   zellige: [0.6, 0.6],
   metal: [0.6, 0.6],
+  concrete: [1.6, 1.6],
+  terrazzo: [0.6, 0.6],
+  checker: [0.8, 0.8],
+  sisal: [0.12, 0.12],
 };
 
 const tileCache = new Map<string, HTMLCanvasElement>();
@@ -182,8 +186,9 @@ function drawTile(
 
   switch (kind) {
     case 'solid': {
-      cloudy(ctx, W, H, color, 26, m(0.12), m(0.35), 0.035, 0.35, seed);
-      speckle(ctx, W, H, 5, seed + 1);
+      // a clean, even coat: only the faintest variation so colours read pure
+      cloudy(ctx, W, H, color, 18, m(0.2), m(0.45), 0.012, 0.3, seed);
+      speckle(ctx, W, H, 1.5, seed + 1);
       break;
     }
     case 'plaster': {
@@ -440,6 +445,105 @@ function drawTile(
         ctx.fillRect(0, y, W, Math.max(0.6, r() * 1.4));
       }
       speckle(ctx, W, H, 4, seed + 11);
+      break;
+    }
+    case 'concrete': {
+      cloudy(ctx, W, H, color, 70, m(0.1), m(0.6), 0.07, 0.45, seed);
+      cloudy(ctx, W, H, color, 400, m(0.004), m(0.02), 0.12, 0.35, seed + 12);
+      for (let i = 0; i < 160; i++) {
+        ctx.fillStyle = rgba(shade(color, -0.3), 0.35);
+        const x = r() * W;
+        const y = r() * H;
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(0.5, m(0.0015 + r() * 0.002)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      speckle(ctx, W, H, 7, seed + 13);
+      break;
+    }
+    case 'terrazzo': {
+      cloudy(ctx, W, H, color, 20, m(0.1), m(0.3), 0.03, 0.3, seed);
+      const chips = ['#b9826a', '#8d977a', '#6f7d86', '#3a3835', '#d8c8b0', shade(color, -0.25), '#e9e6df'];
+      for (let i = 0; i < 520; i++) {
+        const x = r() * W;
+        const y = r() * H;
+        const size = m(0.003 + Math.pow(r(), 2.2) * 0.022);
+        const col = chips[Math.floor(r() * chips.length)];
+        const sides = 4 + Math.floor(r() * 3);
+        const rot = r() * Math.PI;
+        wrap(W, H, x, y, size * 1.4, (px, py) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          for (let k = 0; k < sides; k++) {
+            const a = rot + (k / sides) * Math.PI * 2;
+            const rr = size * (0.6 + r() * 0.5);
+            const fn = k === 0 ? 'moveTo' : 'lineTo';
+            ctx[fn](px + Math.cos(a) * rr, py + Math.sin(a) * rr);
+          }
+          ctx.closePath();
+          ctx.fill();
+        });
+      }
+      speckle(ctx, W, H, 4, seed + 14);
+      break;
+    }
+    case 'checker': {
+      const dark = luminance(color) > 0.5 ? mix(color, '#3a3633', 0.72) : mix(color, '#f2efe9', 0.75);
+      const half = W / 2;
+      for (let i = 0; i < 2; i++) {
+        for (let k = 0; k < 2; k++) {
+          const base = (i + k) % 2 ? dark : color;
+          ctx.fillStyle = base;
+          ctx.fillRect(i * half, k * half, half, half);
+          // soft marble veins
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(i * half, k * half, half, half);
+          ctx.clip();
+          for (let v = 0; v < 5; v++) {
+            ctx.strokeStyle = rgba(shade(base, (i + k) % 2 ? 0.18 : -0.12), 0.35);
+            ctx.lineWidth = Math.max(0.6, m(0.001 + r() * 0.003));
+            ctx.beginPath();
+            let x = i * half + r() * half;
+            let y = k * half;
+            ctx.moveTo(x, y);
+            while (y < (k + 1) * half) {
+              x += (r() - 0.5) * m(0.06);
+              y += m(0.02 + r() * 0.04);
+              ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      ctx.fillStyle = rgba(shade(color, -0.2), 0.6);
+      const g = Math.max(1, m(0.002));
+      ctx.fillRect(0, 0, W, g);
+      ctx.fillRect(0, half, W, g);
+      ctx.fillRect(0, 0, g, H);
+      ctx.fillRect(half, 0, g, H);
+      speckle(ctx, W, H, 3, seed + 15);
+      break;
+    }
+    case 'sisal': {
+      const cells = 4;
+      const c = W / cells;
+      for (let i = 0; i < cells; i++) {
+        for (let k = 0; k < cells; k++) {
+          const horizontal = (i + k) % 2 === 0;
+          ctx.fillStyle = shade(color, (r() - 0.5) * 0.08);
+          ctx.fillRect(i * c, k * c, c, c);
+          const lines = 5;
+          for (let l = 0; l < lines; l++) {
+            ctx.fillStyle = rgba(shade(color, l % 2 ? -0.16 : 0.1), 0.55);
+            const t = (l / lines) * c;
+            if (horizontal) ctx.fillRect(i * c, k * c + t, c, Math.max(1, c / lines / 2));
+            else ctx.fillRect(i * c + t, k * c, Math.max(1, c / lines / 2), c);
+          }
+        }
+      }
+      speckle(ctx, W, H, 10, seed + 16);
       break;
     }
   }

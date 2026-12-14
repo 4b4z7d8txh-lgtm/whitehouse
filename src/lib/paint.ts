@@ -466,7 +466,10 @@ export function bumpForTexture(kind: TextureKind): BumpKind {
     case 'herringbone':
       return 'wood';
     case 'linen':
+    case 'sisal':
       return 'fabric';
+    case 'concrete':
+      return 'plaster';
     case 'solid':
     case 'limewash':
     case 'plaster':

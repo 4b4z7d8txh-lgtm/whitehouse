@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom';
 import { audio } from '../lib/audio';
 import { timeLabel } from '../lib/daylight';
 import { input } from '../controls/input';
-import { IS_TOUCH } from '../lib/device';
-import { setMode, useAtelier, type Quality } from '../store/useAtelierStore';
+import { setMode, useAtelier } from '../store/useAtelierStore';
 import { exportImage } from './actions';
 import { Icon } from './Icons';
 import { Tip } from './Tip';
@@ -103,7 +102,6 @@ export function TopBar() {
 
 function Menu() {
   const [open, setOpen] = useState(false);
-  const quality = useAtelier((s) => s.quality);
   const headBob = useAtelier((s) => s.headBob);
   const tod = useAtelier((s) => s.timeOfDay);
   const muted = useAtelier((s) => s.muted);
@@ -133,22 +131,6 @@ function Menu() {
       {open &&
         createPortal(
         <div className="menu-pop glass" ref={pop} style={pos ? { top: pos.top, left: pos.left } : undefined}>
-          <p className="eyebrow">Quality</p>
-          <div className="segmented">
-            {(['low', 'balanced', 'high', 'ultra'] as Quality[]).map((q) => (
-              <button
-                key={q}
-                className={quality === q ? 'on' : ''}
-                onClick={() => {
-                  if (q === quality) return;
-                  set({ quality: q });
-                  if (IS_TOUCH && (q === 'high' || q === 'ultra')) useAtelier.getState().notify('Sharper image · the phone may run warmer');
-                }}
-              >
-                {q[0].toUpperCase() + q.slice(1)}
-              </button>
-            ))}
-          </div>
           <div className="menu-time">
             <p className="eyebrow">Light</p>
             <div className="segmented">

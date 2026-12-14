@@ -2,7 +2,7 @@
  * Local persistence in IndexedDB. Painted surfaces are stored as PNG blobs,
  * everything else as a small JSON document. Nothing ever leaves the browser.
  */
-import type { CameraPose, PlacedObject, Quality } from '../store/useAtelierStore';
+import type { CameraPose, PlacedObject } from '../store/useAtelierStore';
 import type { FinishKind } from './palette';
 import type { BumpKind } from './textures';
 import { loadSurfaceImage, resetSurface, setFinish, surfaces } from './paint';
@@ -50,7 +50,7 @@ export interface RoomDoc {
   camera: CameraPose | null;
   finishes: Record<string, { finish: FinishKind; bump: BumpKind }>;
   painted: string[];
-  settings: { muted: boolean; headBob: boolean; quality: Quality };
+  settings: { muted: boolean; headBob: boolean };
   onboardingDone: boolean;
   hintSeen: boolean;
 }

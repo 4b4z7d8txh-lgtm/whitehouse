@@ -30,9 +30,8 @@ Safari and tap Share, then **Add to Home Screen**. On Android, open it in Chrome
 tap ⋮, then **Install app**. It then opens full-screen like a normal app and works
 offline. Rooms are saved on each device separately.
 
-On phones Atelier uses lighter settings automatically: a lower paint resolution, no
-ambient-occlusion pass, smaller shadows and fewer dust motes. Settings → Quality →
-High turns them back up on a fast phone.
+Atelier has one fixed, balanced quality setting. On phones it is lighter
+automatically: a lower paint resolution, no ambient-occlusion pass and fewer dust motes.
 
 ## Controls
 
@@ -49,13 +48,14 @@ adds aiming, the tool dock and decorating.
 | Turn (Paint mode) | Mouse | Two-finger drag |
 | Brush size | Scroll, or `[` `]` | Pinch (Paint mode) |
 | Rotate object | R / Q, or scroll while placing | Inspector buttons |
-| Undo / redo | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Dock buttons |
+| Undo / redo | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | ↶ ↷ beside the Tools button |
 | Focus mode | F | Settings menu |
 | Free the cursor | Esc | — |
 
 **Whole surface:** the first tool, Whole, is the quickest way to recolour a room. Tap a wall,
-the floor or any piece of furniture, then tap colours, finishes or patterns in the panel.
-The whole surface changes at once, and every change can be undone.
+the floor or any piece of furniture, then tap a colour: the whole surface changes and the
+panel closes. For the floor, the panel also offers ready-made floors (oaks, herringbone,
+travertine, concrete, terrazzo, marble checker, sisal, zellige). Every change can be undone.
 
 Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser · 7 Texture ·
 8 Material · 9 Objects · 0 Move.
