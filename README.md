@@ -44,16 +44,21 @@ adds aiming, the tool dock and decorating.
 |---|---|---|
 | Look | Click the room to capture the mouse, then move it | Drag one finger: the view follows your finger (drag left to turn right, drag down to look up) |
 | Walk | W A S D or arrow keys, Shift to walk faster | Walk mode: two fingers, slide up to go forward and down to go back |
-| Act (Paint mode) | Click (hold and drag to paint) | Tap; touch and hold, then drag, to paint strokes |
+| Act (Paint mode) | Click (hold and drag to paint) | Sweep one finger to paint; tap to fill, place or pick |
 | Tools | Tab, or the handle at the bottom | The handle at the bottom |
+| Turn (Paint mode) | Mouse | Two-finger drag |
 | Brush size | Scroll, or `[` `]` | Pinch (Paint mode) |
 | Rotate object | R / Q, or scroll while placing | Inspector buttons |
 | Undo / redo | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Dock buttons |
 | Focus mode | F | Settings menu |
 | Free the cursor | Esc | — |
 
-Tool shortcuts: 1 Brush · 2 Roller · 3 Spray · 4 Fill · 5 Eraser · 6 Texture ·
-7 Material · 8 Objects · 9 Move.
+**Whole surface:** the first tool, Whole, is the quickest way to recolour a room. Tap a wall,
+the floor or any piece of furniture, then tap colours, finishes or patterns in the panel.
+The whole surface changes at once, and every change can be undone.
+
+Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser · 7 Texture ·
+8 Material · 9 Objects · 0 Move.
 
 ## How it works
 

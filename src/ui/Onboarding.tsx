@@ -15,7 +15,7 @@ const STEPS = [
   {
     title: 'Decorate',
     desk: 'Switch to Paint with the toggle at the top right, or press Space. Aim at any surface and click to paint. Press Tab for tools, colours, textures and objects.',
-    touch: 'Switch to Paint with the toggle at the top right. Tap a surface to paint it, or touch and hold, then drag, for strokes. Open Tools at the bottom for colours, textures and objects.',
+    touch: 'Switch to Paint with the toggle at the top right. Tap a wall to choose it, then tap a colour to repaint it all at once. Open Tools for brushes — sweep one finger to paint, and turn with two fingers.',
   },
 ];
 

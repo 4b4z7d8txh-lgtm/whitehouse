@@ -9,6 +9,7 @@ import { MaterialInspector } from './MaterialInspector';
 import { Tip } from './Tip';
 
 export const TOOLS: { id: Tool; name: string; hint: string; icon: IconName }[] = [
+  { id: 'surface', name: 'Whole', hint: 'Pick a whole wall or surface, then tap colours', icon: 'wall' },
   { id: 'brush', name: 'Brush', hint: 'Soft brush strokes — click and drag', icon: 'brush' },
   { id: 'roller', name: 'Roller', hint: 'Wide, even coats of paint', icon: 'roller' },
   { id: 'spray', name: 'Spray', hint: 'A fine mist of colour', icon: 'spray' },
@@ -23,7 +24,7 @@ export const TOOLS: { id: Tool; name: string; hint: string; icon: IconName }[] =
 export function selectTool(id: Tool) {
   const s = getState();
   setMode('paint');
-  s.set({ tool: id, carryingId: null });
+  s.set({ tool: id, carryingId: null, ...(id === 'surface' ? {} : { selectedSurface: null }) });
   audio.tick('ui');
 }
 
@@ -85,7 +86,7 @@ export function ToolDock() {
                 <button className={`tool ${tool === t.id ? 'on' : ''}`} onClick={() => selectTool(t.id)} aria-label={t.name}>
                   <I />
                   <span className="tool-name">{t.name}</span>
-                  {!touch && <kbd>{i + 1}</kbd>}
+                  {!touch && <kbd>{(i + 1) % 10}</kbd>}
                 </button>
               </Tip>
             );

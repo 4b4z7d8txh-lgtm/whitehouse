@@ -27,6 +27,7 @@ export function useShortcuts() {
       if (e.code === 'Escape') {
         if (s.carryingId) cancelCarry();
         else if (s.modal) s.set({ modal: null });
+        else if (s.selectedSurface) s.set({ selectedSurface: null });
         else if (s.focus) s.set({ focus: false });
         else if (s.dockOpen) s.set({ dockOpen: false });
         return;
@@ -54,9 +55,10 @@ export function useShortcuts() {
         s.set({ muted: !s.muted });
         return;
       }
-      const digit = /^Digit([1-9])$/.exec(e.code);
+      const digit = /^Digit([0-9])$/.exec(e.code);
       if (digit) {
-        const t = TOOLS[parseInt(digit[1], 10) - 1];
+        const n = parseInt(digit[1], 10);
+        const t = TOOLS[n === 0 ? 9 : n - 1];
         if (t) selectTool(t.id);
         return;
       }

@@ -141,7 +141,8 @@ export function Interaction() {
 
     // outline
     const paintMode = PAINT_TOOLS.includes(s.tool);
-    const wantMesh = paintMode && aim.surfaceId ? surfaces.get(aim.surfaceId)?.mesh ?? null : null;
+    const chosen = s.tool === 'surface' && s.selectedSurface ? surfaces.get(s.selectedSurface)?.mesh ?? null : null;
+    const wantMesh = chosen ?? (paintMode && aim.surfaceId ? surfaces.get(aim.surfaceId)?.mesh ?? null : null);
     if (wantMesh !== outlined.mesh) {
       if (outlined.mesh && outlined.line) outlined.mesh.remove(outlined.line);
       outlined.mesh = wantMesh;
