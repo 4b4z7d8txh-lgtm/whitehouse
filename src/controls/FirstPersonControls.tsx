@@ -5,7 +5,7 @@ import { audio } from '../lib/audio';
 import { ARRIVE, ARRIVE_YAW, EYE, HALF_D, HALF_W, START, STATIC_COLLIDERS, type Box2 } from '../scene/layout';
 import { cancelCarry } from '../systems/PlacementSystem';
 import { registry } from '../systems/registry';
-import { getState, PAINT_TOOLS, useAtelier } from '../store/useAtelierStore';
+import { getState, PAINT_TOOLS, STROKE_TOOLS, useAtelier } from '../store/useAtelierStore';
 import { input, isTyping, pressAt, release, rig } from './input';
 
 const RADIUS = 0.3;
@@ -160,8 +160,9 @@ export function FirstPersonControls() {
       }
     };
 
-    // touch: left half = walk stick, right half = look; tap = act; pinch = size
-    const touches = new Map<number, { x: number; y: number; sx: number; sy: number; t: number; role: 'stick' | 'look' }>();
+    // touch: left = walk stick, right = look; tap = act; touch-and-hold then drag = paint; pinch = size
+    type Role = 'stick' | 'look' | 'paint';
+    const touches = new Map<number, { x: number; y: number; sx: number; sy: number; t: number; role: Role; hold?: number }>();
     let pinch0 = 0;
     let size0 = 0;
     const onTouchStart = (e: TouchEvent) => {
@@ -171,16 +172,34 @@ export function FirstPersonControls() {
       e.preventDefault();
       if (s.dockOpen) s.set({ dockOpen: false });
       for (const t of Array.from(e.changedTouches)) {
-        const role = t.clientX < window.innerWidth * 0.4 ? 'stick' : 'look';
-        touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), role });
+        const role: Role = t.clientX < window.innerWidth * 0.4 ? 'stick' : 'look';
+        const rec: { x: number; y: number; sx: number; sy: number; t: number; role: Role; hold?: number } = {
+          x: t.clientX,
+          y: t.clientY,
+          sx: t.clientX,
+          sy: t.clientY,
+          t: e.timeStamp,
+          role,
+        };
+        touches.set(t.identifier, rec);
         if (role === 'stick') {
           stickUI.show(t.clientX, t.clientY);
+        } else if (STROKE_TOOLS.includes(s.tool) && e.touches.length === 1) {
+          // hold still briefly to start painting instead of looking
+          rec.hold = window.setTimeout(() => {
+            if (touches.get(t.identifier) !== rec) return;
+            if (Math.hypot(rec.x - rec.sx, rec.y - rec.sy) > 10 || pinch0 > 0) return;
+            rec.role = 'paint';
+            pressAt(ndc({ clientX: rec.x, clientY: rec.y }));
+            navigator.vibrate?.(8);
+          }, 280);
         }
       }
       if (e.touches.length === 2) {
         const [a, b] = Array.from(e.touches);
         pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
         size0 = s.brushSize;
+        for (const tr of touches.values()) clearTimeout(tr.hold);
       }
     };
     const onTouchMove = (e: TouchEvent) => {
@@ -195,7 +214,9 @@ export function FirstPersonControls() {
       for (const t of Array.from(e.changedTouches)) {
         const tr = touches.get(t.identifier);
         if (!tr) continue;
-        if (tr.role === 'look') {
+        if (tr.role === 'paint') {
+          input.pointer = ndc(t);
+        } else if (tr.role === 'look') {
           input.look.x += ((t.clientX - tr.x) * TOUCH_SENS) / MOUSE_SENS;
           input.look.y += ((t.clientY - tr.y) * TOUCH_SENS) / MOUSE_SENS;
         } else {
@@ -216,12 +237,17 @@ export function FirstPersonControls() {
         const tr = touches.get(t.identifier);
         touches.delete(t.identifier);
         if (!tr) continue;
+        clearTimeout(tr.hold);
+        if (tr.role === 'paint') {
+          release();
+          continue;
+        }
         if (tr.role === 'stick') {
           input.stick.set(0, 0);
           stickUI.hide();
         }
         const moved = Math.hypot(t.clientX - tr.sx, t.clientY - tr.sy);
-        if (moved < 12 && performance.now() - tr.t < 350 && pinch0 === 0) {
+        if (moved < 12 && e.timeStamp - tr.t < 350 && pinch0 === 0) {
           pressAt(ndc(t));
           requestAnimationFrame(() => requestAnimationFrame(() => release()));
         }
@@ -347,6 +373,14 @@ export function FirstPersonControls() {
         audio.footstep(Math.min(1, sp / WALK));
       }
       if (rig.moved > 0.6 && !s.hintSeen) s.set({ hintSeen: true });
+    }
+
+    // portrait screens get a wider vertical view so the room doesn't feel cramped
+    const cam = camera as THREE.PerspectiveCamera;
+    const fov = cam.aspect < 0.8 ? 78 : cam.aspect < 1.2 ? 70 : 62;
+    if (cam.fov !== fov) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
     }
 
     const bobAmt = s.headBob && s.phase === 'studio' ? Math.min(1, rig.velocity.length() / WALK) : 0;

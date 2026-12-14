@@ -15,7 +15,7 @@ const STEPS = [
   {
     title: 'Decorate',
     desk: 'Aim at any surface and click to paint it. Press Tab for tools, colours, textures and objects.',
-    touch: 'Tap any surface to paint it. Open Tools at the bottom for colours, textures and objects. Pinch to change the brush size.',
+    touch: 'Tap a surface to paint it, or touch and hold, then drag, to paint strokes. Open Tools at the bottom for colours, textures and objects. Pinch to change the brush size.',
   },
 ];
 

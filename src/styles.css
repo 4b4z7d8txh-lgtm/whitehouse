@@ -1603,23 +1603,141 @@ input[type='range']:active::-webkit-slider-thumb {
 }
 
 @media (max-width: 640px) {
+  .topbar {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+  }
+  .tb-left {
+    height: 40px;
+    padding: 0 14px;
+  }
+  .tb-divider,
   .room-name {
-    width: 110px;
+    display: none;
+  }
+  .wordmark {
+    font-size: 15px;
+    letter-spacing: 0.3em;
+  }
+  .tb-right {
+    height: 40px;
+    padding: 0 3px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .toast {
+    top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+    max-width: calc(100vw - 32px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dock-wrap {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: calc(100vw - 20px);
+    gap: 8px;
+  }
+  .dock {
+    padding: 8px 10px 12px;
   }
   .dock-tools {
     flex-wrap: wrap;
+    gap: 2px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .dock-sep {
+    display: none;
   }
   .tool {
-    width: 46px;
+    width: 44px;
+    padding: 9px 0;
   }
-  .tool-name {
+  .tool-name,
+  .tool kbd {
     display: none;
+  }
+  .dock-body {
+    min-height: 0;
+    max-height: 40vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mi {
+    max-height: none;
+    overflow: visible;
+    padding: 0 2px;
+  }
+  .swatch {
+    width: 30px;
+    height: 30px;
+  }
+  .palette-row {
+    gap: 7px;
+  }
+  .palette {
+    gap: 7px;
+  }
+  .textures {
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  }
+  .catalogue {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .dock-note {
+    padding: 18px 8px;
+    font-size: 16px;
+  }
+  .dock-handle {
+    height: 44px;
+  }
+  .dock-handle .handle-meta:not(:last-of-type) {
+    display: none;
+  }
+  .onboarding {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 60px);
+    padding: 18px 18px 14px;
+  }
+  .onb-steps {
+    gap: 10px;
   }
   .inspector {
     top: auto;
-    bottom: 70px;
-    right: 12px;
-    left: 12px;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 58px);
+    right: 10px;
+    left: 10px;
     width: auto;
+    max-height: 56vh;
+    overflow-y: auto;
+    padding: 14px;
+    gap: 12px;
+  }
+  .modal {
+    max-height: 86vh;
+    overflow-y: auto;
+    padding: 18px;
+  }
+  .slots {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .slot {
+    min-height: 150px;
+  }
+  .menu-pop {
+    width: min(264px, calc(100vw - 24px));
+  }
+  .title h1 {
+    letter-spacing: 0.28em;
+    margin-right: -0.28em;
+  }
+}
+
+/* no hover on touch screens: tooltips would stick after a tap */
+@media (hover: none) {
+  .tip::after {
+    display: none;
   }
 }

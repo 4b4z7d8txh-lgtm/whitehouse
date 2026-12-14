@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { input, rig } from './controls/input';
+import { LITE } from './lib/device';
 import { history } from './lib/history';
 import { surfaces } from './lib/paint';
 import { START } from './scene/layout';
@@ -16,11 +17,9 @@ import { ToolDock } from './ui/ToolDock';
 import { TopBar } from './ui/TopBar';
 import { useShortcuts } from './ui/useShortcuts';
 
-const DPR: Record<string, [number, number]> = {
-  balanced: [1, 1.25],
-  high: [1, 1.75],
-  ultra: [1, 2],
-};
+const DPR: Record<string, [number, number]> = LITE
+  ? { balanced: [1, 1.5], high: [1, 2], ultra: [1, 2.5] }
+  : { balanced: [1, 1.25], high: [1, 1.75], ultra: [1, 2] };
 
 export default function App() {
   const quality = useAtelier((s) => s.quality);

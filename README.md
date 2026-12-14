@@ -18,13 +18,29 @@ npm run build    # type-check and production build into dist/
 npm run preview  # serve the production build
 ```
 
+## Use it on your phone
+
+Atelier is published to GitHub Pages by `.github/workflows/deploy.yml` on every push
+to `main` (and to the development branch):
+
+**https://4b4z7d8txh-lgtm.github.io/whitehouse/**
+
+Open that link on your phone and add it to your home screen. On iPhone, open it in
+Safari and tap Share, then **Add to Home Screen**. On Android, open it in Chrome and
+tap ⋮, then **Install app**. It then opens full-screen like a normal app and works
+offline. Rooms are saved on each device separately.
+
+On phones Atelier uses lighter settings automatically: a lower paint resolution, no
+ambient-occlusion pass, smaller shadows and fewer dust motes. Settings → Quality →
+High turns them back up on a fast phone.
+
 ## Controls
 
 | | Desktop | Touch |
 |---|---|---|
 | Look | Click the room to capture the mouse, then move it | Drag on the right side |
 | Walk | W A S D or arrow keys, Shift to walk faster | Left-thumb stick (touch anywhere on the left) |
-| Act | Click (hold and drag to paint) | Tap |
+| Act | Click (hold and drag to paint) | Tap; touch and hold, then drag, to paint strokes |
 | Tools | Tab, or the handle at the bottom | The handle at the bottom |
 | Brush size | Scroll, or `[` `]` | Pinch |
 | Rotate object | R / Q, or scroll while placing | Inspector buttons |

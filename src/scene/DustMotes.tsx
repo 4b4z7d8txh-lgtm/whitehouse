@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { LITE } from '../lib/device';
 import { daylight } from '../lib/daylight';
 import { useAtelier } from '../store/useAtelierStore';
 import { HALF_D, WINDOW } from './layout';
@@ -39,7 +40,7 @@ void main() {
 
 export function DustMotes() {
   const quality = useAtelier((s) => s.quality);
-  const count = quality === 'balanced' ? 500 : 900;
+  const count = LITE ? 260 : quality === 'balanced' ? 500 : 900;
   const { geo, mat } = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const p = new Float32Array(count * 4);

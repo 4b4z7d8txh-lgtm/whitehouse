@@ -16,9 +16,10 @@ import {
   makeCanvas,
   rng,
 } from './textures';
+import { LITE } from './device';
 import { finishParams, type FinishKind, type TextureKind } from './palette';
 
-export const PPM = 180; // texels per metre
+export const PPM = LITE ? 128 : 180; // texels per metre (lighter on phones)
 const MAX_PX = 2048;
 
 export type BaseKind = TextureKind | 'rug';

@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { LITE } from '../lib/device';
 import { daylight, daylightState, sampleDaylight } from '../lib/daylight';
 import { getState, useAtelier } from '../store/useAtelierStore';
 import { LAMP, WINDOW, HALF_D } from './layout';
@@ -40,7 +41,7 @@ export function Lighting() {
 
   useEffect(() => {
     const s = sun.current.shadow;
-    const size = SHADOW_SIZE[quality];
+    const size = LITE ? Math.min(SHADOW_SIZE[quality], 2048) : SHADOW_SIZE[quality];
     s.mapSize.set(size, size);
     s.radius = quality === 'balanced' ? 3 : 5;
     s.map?.dispose();
@@ -120,7 +121,7 @@ export function Lighting() {
           intensity={0}
         />
       ))}
-      <Environment resolution={128} frames={1}>
+      <Environment resolution={LITE ? 64 : 128} frames={1}>
         <color attach="background" args={['#bdb5aa']} />
         <Lightformer form="rect" intensity={6} color="#f4f1ea" position={[0, 1.8, -6]} scale={[5, 3, 1]} />
         <Lightformer form="rect" intensity={1.2} color="#e6ddd0" position={[0, 6, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[8, 8, 1]} />

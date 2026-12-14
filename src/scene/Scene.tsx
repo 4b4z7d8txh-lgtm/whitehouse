@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, N8AO, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { BlendFunction, ToneMappingMode } from 'postprocessing';
 import { FirstPersonControls } from '../controls/FirstPersonControls';
+import { LITE } from '../lib/device';
 import { Interaction } from '../systems/Interaction';
 import { PaintingSystem } from '../systems/PaintingSystem';
 import { PlacementSystem } from '../systems/PlacementSystem';
@@ -34,10 +35,12 @@ export function Scene() {
 function Effects() {
   const quality = useAtelier((s) => s.quality);
   const aoQ = quality === 'balanced' ? 'performance' : quality === 'high' ? 'medium' : 'high';
+  const lite = LITE && quality === 'balanced';
   return (
-    <EffectComposer multisampling={quality === 'balanced' ? 4 : 8} enableNormalPass={false}>
+    <EffectComposer multisampling={lite ? 2 : quality === 'balanced' ? 4 : 8} enableNormalPass={false}>
       <N8AO
-        halfRes={quality === 'balanced'}
+        enabled={!lite}
+        halfRes={quality === 'balanced' || LITE}
         quality={aoQ}
         aoRadius={0.7}
         distanceFalloff={0.6}
