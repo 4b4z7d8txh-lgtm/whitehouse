@@ -139,6 +139,10 @@ export function ToolDock() {
         </div>
       </div>
 
+      <div className="handle-row">
+      <button className="quick-btn glass" disabled={!canUndo} onClick={doUndo} aria-label="Undo">
+        <Icon.undo size={18} />
+      </button>
       <button className="dock-handle glass" onClick={() => toggleDock()} aria-label={open ? 'Hide tools' : 'Show tools'}>
         <span className="handle-tool">
           <CurIcon size={16} />
@@ -154,6 +158,10 @@ export function ToolDock() {
         {tool === 'place' && <span className="handle-meta">{CATALOGUE[placeKind].name}</span>}
         <span className="handle-key">{touch ? (open ? 'Close' : 'Tools') : <kbd>Tab</kbd>}</span>
       </button>
+      <button className="quick-btn glass" disabled={!canRedo} onClick={doRedo} aria-label="Redo">
+        <Icon.redo size={18} />
+      </button>
+      </div>
     </div>
   );
 }

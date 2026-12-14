@@ -41,7 +41,7 @@ export function Lighting() {
 
   useEffect(() => {
     const s = sun.current.shadow;
-    const size = LITE ? Math.min(SHADOW_SIZE[quality], 2048) : SHADOW_SIZE[quality];
+    const size = LITE ? (quality === 'ultra' ? 2048 : 1024) : SHADOW_SIZE[quality];
     s.mapSize.set(size, size);
     s.radius = quality === 'balanced' ? 3 : 5;
     s.map?.dispose();
