@@ -19,8 +19,8 @@ import { TopBar } from './ui/TopBar';
 import { useShortcuts } from './ui/useShortcuts';
 
 const DPR: Record<string, [number, number]> = LITE
-  ? { balanced: [1, 1.5], high: [1, 1.75], ultra: [1, 2] }
-  : { balanced: [1, 1.25], high: [1, 1.75], ultra: [1, 2] };
+  ? { low: [1, 1], balanced: [1, 1.5], high: [1, 1.75], ultra: [1, 2] }
+  : { low: [1, 1], balanced: [1, 1.25], high: [1, 1.75], ultra: [1, 2] };
 
 export default function App() {
   const quality = useAtelier((s) => s.quality);
@@ -74,7 +74,14 @@ export default function App() {
           gl.domElement.addEventListener('webglcontextlost', (e) => {
             e.preventDefault();
             const s = useAtelier.getState();
-            s.set({ quality: 'balanced' });
+            s.set({ quality: 'low' });
+            // reload at most once a minute, so a struggling phone can never get stuck reloading
+            const last = Number(sessionStorage.getItem('atelier-reload') || 0);
+            if (Date.now() - last < 60000) {
+              s.notify('The graphics stopped. Close the app fully and open it again.');
+              return;
+            }
+            sessionStorage.setItem('atelier-reload', String(Date.now()));
             s.notify('Graphics restarted to keep things smooth…');
             void saveNow().finally(() => setTimeout(() => location.reload(), 1200));
           });

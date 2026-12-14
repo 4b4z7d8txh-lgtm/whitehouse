@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { LITE } from '../lib/device';
 import { registry } from '../systems/registry';
 import type { FinishKind, TextureKind } from '../lib/palette';
 
@@ -39,7 +40,7 @@ export interface PlacedObject {
   variant: number;
 }
 
-export type Quality = 'balanced' | 'high' | 'ultra';
+export type Quality = 'low' | 'balanced' | 'high' | 'ultra';
 export type Mode = 'walk' | 'paint';
 export type Phase = 'title' | 'intro' | 'studio';
 export type Modal = null | 'gallery' | 'reset' | 'menu';
@@ -109,7 +110,8 @@ export const useAtelier = create<State>((set) => ({
   focus: false,
   muted: false,
   headBob: true,
-  quality: 'balanced',
+  // phones open on the lightest setting; computers on Balanced
+  quality: LITE ? 'low' : 'balanced',
   timeOfDay: 0.5,
   roomName: 'The Garden Room',
   locked: false,

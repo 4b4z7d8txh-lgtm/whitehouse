@@ -41,7 +41,8 @@ function applyDoc(doc: RoomDoc, includeSettings: boolean) {
       ? {
           muted: doc.settings?.muted ?? false,
           headBob: doc.settings?.headBob ?? true,
-          quality: LITE ? 'balanced' : (doc.settings?.quality ?? 'balanced'),
+          // phones always open on Low so a heavy setting can never stop the app opening
+          quality: LITE ? 'low' : (doc.settings?.quality ?? 'balanced'),
           onboardingStep: doc.onboardingDone ? 3 : 0,
           hintSeen: !!doc.hintSeen,
         }
