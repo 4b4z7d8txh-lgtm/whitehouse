@@ -1240,6 +1240,38 @@ input[type='range']:active::-webkit-slider-thumb {
   cursor: pointer;
 }
 
+.sp-floors {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.floor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--ink-2);
+  text-align: center;
+  line-height: 1.25;
+  transition: transform 0.2s var(--ease);
+}
+
+.floor-card:active {
+  transform: scale(0.96);
+}
+
+.floor-card.on {
+  color: var(--ink);
+}
+
+.floor-card.on .texture-thumb {
+  box-shadow:
+    0 0 0 2px #fbf9f6,
+    0 0 0 3px rgba(43, 41, 37, 0.7);
+}
+
 .sp-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1919,6 +1951,9 @@ input[type='range']:active::-webkit-slider-thumb {
   }
   .surface-panel {
     max-height: 48vh;
+  }
+  .sp-floors {
+    grid-template-columns: repeat(4, 1fr);
   }
   .sp-palette {
     grid-template-columns: repeat(9, 1fr);

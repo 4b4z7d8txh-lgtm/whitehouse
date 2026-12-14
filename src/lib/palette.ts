@@ -8,8 +8,30 @@ export interface SwatchGroup {
   swatches: Swatch[];
 }
 
-/** Curated, muted architectural palette — 36 colours in six families. */
+/** Curated palette — 48 colours: clean, pristine tones first, then muted architectural families. */
 export const PALETTE: SwatchGroup[] = [
+  {
+    name: 'Pristine',
+    swatches: [
+      { name: 'Pure White', hex: '#fbfaf7' },
+      { name: 'Gallery White', hex: '#f2f1ec' },
+      { name: 'Clear Sky', hex: '#cfe2ee' },
+      { name: 'Fresh Mint', hex: '#c6e4d3' },
+      { name: 'Butter', hex: '#f4e4a6' },
+      { name: 'Petal', hex: '#f3cdd3' },
+    ],
+  },
+  {
+    name: 'Pristine Brights',
+    swatches: [
+      { name: 'Cornflower', hex: '#8fb3dd' },
+      { name: 'Leaf', hex: '#8fc49c' },
+      { name: 'Sunshine', hex: '#ecc45f' },
+      { name: 'Coral', hex: '#ee9a84' },
+      { name: 'Lilac', hex: '#c6b6e4' },
+      { name: 'Ocean', hex: '#4f86a8' },
+    ],
+  },
   {
     name: 'Whites',
     swatches: [
@@ -96,7 +118,11 @@ export type TextureKind =
   | 'oak'
   | 'travertine'
   | 'zellige'
-  | 'metal';
+  | 'metal'
+  | 'concrete'
+  | 'terrazzo'
+  | 'checker'
+  | 'sisal';
 
 export const TEXTURES: { id: TextureKind; name: string; hint: string }[] = [
   { id: 'solid', name: 'Flat Paint', hint: 'A smooth, even coat of colour' },
@@ -110,6 +136,10 @@ export const TEXTURES: { id: TextureKind; name: string; hint: string }[] = [
   { id: 'travertine', name: 'Travertine', hint: 'Honed travertine stone tiles' },
   { id: 'zellige', name: 'Zellige', hint: 'Glazed hand-cut tiles' },
   { id: 'metal', name: 'Brushed Metal', hint: 'Satin brushed metal' },
+  { id: 'concrete', name: 'Concrete', hint: 'Polished concrete' },
+  { id: 'terrazzo', name: 'Terrazzo', hint: 'Speckled terrazzo stone' },
+  { id: 'checker', name: 'Checker', hint: 'Two-tone marble squares' },
+  { id: 'sisal', name: 'Sisal', hint: 'Woven sisal carpet' },
 ];
 
 export type FinishKind = 'matte' | 'eggshell' | 'satin' | 'gloss' | 'metallic';
@@ -125,3 +155,19 @@ export const FINISHES: { id: FinishKind; name: string; roughness: number; metaln
 export function finishParams(f: FinishKind) {
   return FINISHES.find((x) => x.id === f) ?? FINISHES[0];
 }
+
+/** Ready-made floors, offered when the floor is chosen with the Whole tool. */
+export const FLOORS: { name: string; texture: TextureKind; color: string; finish: FinishKind }[] = [
+  { name: 'Natural Oak', texture: 'oak', color: '#b48e68', finish: 'satin' },
+  { name: 'Light Oak', texture: 'oak', color: '#d2b28c', finish: 'satin' },
+  { name: 'Whitewashed Oak', texture: 'oak', color: '#e2d8c9', finish: 'matte' },
+  { name: 'Smoked Oak', texture: 'oak', color: '#6f5644', finish: 'satin' },
+  { name: 'Herringbone', texture: 'herringbone', color: '#b48e68', finish: 'satin' },
+  { name: 'Travertine', texture: 'travertine', color: '#d9ccb6', finish: 'satin' },
+  { name: 'Concrete', texture: 'concrete', color: '#b0aca4', finish: 'satin' },
+  { name: 'Terrazzo', texture: 'terrazzo', color: '#ebe6dc', finish: 'gloss' },
+  { name: 'Marble Checker', texture: 'checker', color: '#efebe4', finish: 'gloss' },
+  { name: 'Sisal Carpet', texture: 'sisal', color: '#c8b693', finish: 'matte' },
+  { name: 'Green Zellige', texture: 'zellige', color: '#7f9488', finish: 'gloss' },
+  { name: 'Painted White', texture: 'solid', color: '#f2f1ec', finish: 'eggshell' },
+];

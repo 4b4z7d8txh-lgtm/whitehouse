@@ -18,12 +18,10 @@ import { ToolDock } from './ui/ToolDock';
 import { TopBar } from './ui/TopBar';
 import { useShortcuts } from './ui/useShortcuts';
 
-const DPR: Record<string, [number, number]> = LITE
-  ? { low: [1, 1], balanced: [1, 1.5], high: [1, 1.75], ultra: [1, 2] }
-  : { low: [1, 1], balanced: [1, 1.25], high: [1, 1.75], ultra: [1, 2] };
+/** One fixed, balanced rendering setting; a little lighter on phones. */
+const DPR: [number, number] = LITE ? [1, 1.5] : [1, 1.25];
 
 export default function App() {
-  const quality = useAtelier((s) => s.quality);
   const phase = useAtelier((s) => s.phase);
   const focus = useAtelier((s) => s.focus);
   const ready = useAtelier((s) => s.ready);
@@ -74,7 +72,6 @@ export default function App() {
           gl.domElement.addEventListener('webglcontextlost', (e) => {
             e.preventDefault();
             const s = useAtelier.getState();
-            s.set({ quality: 'low' });
             // reload at most once a minute, so a struggling phone can never get stuck reloading
             const last = Number(sessionStorage.getItem('atelier-reload') || 0);
             if (Date.now() - last < 60000) {
@@ -87,7 +84,7 @@ export default function App() {
           });
         }}
         shadows={{ type: THREE.PCFShadowMap }}
-        dpr={DPR[quality]}
+        dpr={DPR}
         frameloop={hidden ? 'never' : 'always'}
         camera={{ fov: 62, near: 0.05, far: 140, position: START.toArray() }}
         gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
