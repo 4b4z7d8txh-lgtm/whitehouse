@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { isTyping } from '../controls/input';
 import { audio } from '../lib/audio';
 import { cancelCarry, removeObject, rotateObject } from '../systems/PlacementSystem';
-import { getState, PAINT_TOOLS } from '../store/useAtelierStore';
+import { getState, PAINT_TOOLS, setMode } from '../store/useAtelierStore';
 import { doRedo, doUndo, selectTool, toggleDock, TOOLS } from './ToolDock';
 
 export function useShortcuts() {
@@ -36,6 +36,12 @@ export function useShortcuts() {
         e.preventDefault();
         if (s.focus) s.set({ focus: false });
         toggleDock();
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setMode(s.mode === 'walk' ? 'paint' : 'walk');
+        audio.tick('soft');
         return;
       }
       if (e.code === 'KeyF') {
