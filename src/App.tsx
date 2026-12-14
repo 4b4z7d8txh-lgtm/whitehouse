@@ -39,9 +39,18 @@ export default function App() {
     if (new URLSearchParams(location.search).has('debug')) {
       (window as unknown as Record<string, unknown>).__atelier = { store: useAtelier, input, rig, surfaces, aim, history };
     }
+    // any dialog frees the cursor so it can be used
+    const unsub = useAtelier.subscribe((st, prev) => {
+      if ((st.modal && !prev.modal) || (st.selectedId && !prev.selectedId && !st.carryingId)) {
+        if (document.pointerLockElement) document.exitPointerLock();
+      }
+    });
     const touch = matchMedia('(pointer: coarse)').matches;
     if (touch) useAtelier.getState().set({ touch: true, lockUnavailable: true });
-    return () => document.removeEventListener('visibilitychange', onVis);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   const restoring = useRef(false);
