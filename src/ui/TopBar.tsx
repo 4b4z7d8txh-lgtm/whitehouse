@@ -101,6 +101,7 @@ function Menu() {
   const [open, setOpen] = useState(false);
   const quality = useAtelier((s) => s.quality);
   const headBob = useAtelier((s) => s.headBob);
+  const tod = useAtelier((s) => s.timeOfDay);
   const set = useAtelier((s) => s.set);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -127,6 +128,16 @@ function Menu() {
                 {q[0].toUpperCase() + q.slice(1)}
               </button>
             ))}
+          </div>
+          <div className="menu-time">
+            <p className="eyebrow">Light</p>
+            <div className="segmented">
+              {(['Morning', 'Afternoon', 'Evening'] as const).map((l, i) => (
+                <button key={l} className={timeLabel(tod) === l ? 'on' : ''} onClick={() => set({ timeOfDay: i / 2 })}>
+                  {l}
+                </button>
+              ))}
+            </div>
           </div>
           <label className="toggle">
             <span>Gentle head movement</span>

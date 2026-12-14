@@ -321,7 +321,13 @@ export function rotateObject(id: string, dir: 1 | -1) {
 export function duplicateObject(id: string) {
   const o = getState().objects.find((x) => x.id === id);
   if (!o) return;
-  const copy: PlacedObject = { ...o, id: newId(), position: [o.position[0] + 0.25, o.position[1], o.position[2] + 0.1] };
+  // offset along the object's own right-hand axis so wall pieces stay on the wall
+  const off = new THREE.Vector3(0.35 * o.scale, 0, 0).applyQuaternion(new THREE.Quaternion(...o.quaternion));
+  const copy: PlacedObject = {
+    ...o,
+    id: newId(),
+    position: [o.position[0] + off.x, o.position[1] + (CATALOGUE[o.kind].mount === 'wall' ? off.y : 0), o.position[2] + off.z],
+  };
   addObject(copy);
   getState().set({ selectedId: copy.id });
 }

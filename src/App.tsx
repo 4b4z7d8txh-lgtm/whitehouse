@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { input, rig } from './controls/input';
@@ -44,15 +44,17 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
+  const restoring = useRef(false);
   useEffect(() => {
-    if (!ready || restored) return;
-    let stop: (() => void) | undefined;
-    void restore().then(() => {
-      setRestored(true);
-      stop = startAutosave();
-    });
-    return () => stop?.();
-  }, [ready, restored]);
+    if (!ready || restoring.current) return;
+    restoring.current = true;
+    void restore().then(() => setRestored(true));
+  }, [ready]);
+
+  useEffect(() => {
+    if (!restored) return;
+    return startAutosave();
+  }, [restored]);
 
   return (
     <div className={`app phase-${phase}`}>

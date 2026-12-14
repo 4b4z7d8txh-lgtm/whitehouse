@@ -1568,9 +1568,16 @@ input[type='range']:active::-webkit-slider-thumb {
 
 /* --------------------------------------------------------------- responsive */
 
+.menu-time {
+  display: none;
+}
+
 @media (max-width: 980px) {
   .tb-time {
     display: none;
+  }
+  .menu-time {
+    display: block;
   }
   .mi {
     grid-template-columns: 1fr;

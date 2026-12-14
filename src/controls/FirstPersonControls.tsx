@@ -356,7 +356,7 @@ export function FirstPersonControls() {
       rig.position.z,
     );
     camera.rotation.set(rig.pitch + Math.sin(rig.bob * 2) * 0.0015 * bobAmt, rig.yaw, Math.sin(rig.bob) * 0.0012 * bobAmt, 'YXZ');
-  });
+  }, -4);
 
   return null;
 }
