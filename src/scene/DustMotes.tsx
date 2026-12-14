@@ -40,7 +40,7 @@ void main() {
 
 export function DustMotes() {
   const quality = useAtelier((s) => s.quality);
-  const count = LITE ? 260 : quality === 'balanced' ? 500 : 900;
+  const count = quality === 'low' ? 140 : LITE ? 260 : quality === 'balanced' ? 500 : 900;
   const { geo, mat } = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const p = new Float32Array(count * 4);

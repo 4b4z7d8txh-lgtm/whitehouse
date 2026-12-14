@@ -84,9 +84,15 @@ export async function saveRoom(doc: Omit<RoomDoc, 'finishes' | 'painted' | 'vers
     s.saveDirty = false;
     painted.add(s.id);
     jobs.push(
-      canvasBlob(s.canvas).then((b) => {
-        if (b) return kv.set(`surface:${s.id}`, b);
-      }),
+      canvasBlob(s.canvas)
+        .then((b) => {
+          if (!b) throw new Error('empty image');
+          return kv.set(`surface:${s.id}`, b);
+        })
+        .catch((e) => {
+          s.saveDirty = true; // try again on the next autosave
+          throw e;
+        }),
     );
   }
   await Promise.all(jobs);
@@ -94,9 +100,6 @@ export async function saveRoom(doc: Omit<RoomDoc, 'finishes' | 'painted' | 'vers
   await kv.set('room', full);
 }
 
-async function blobToImage(b: Blob): Promise<CanvasImageSource> {
-  return createImageBitmap(b);
-}
 
 async function applySurfaces(doc: RoomDoc, get: (id: string) => Promise<Blob | undefined>) {
   for (const s of surfaces.values()) {
@@ -104,16 +107,22 @@ async function applySurfaces(doc: RoomDoc, get: (id: string) => Promise<Blob | u
     if (f) setFinish(s, f.finish, f.bump);
   }
   painted.clear();
-  await Promise.all(
-    (doc.painted ?? []).map(async (id) => {
-      const s = surfaces.get(id);
-      if (!s) return;
+  // one surface at a time, freeing each decoded image straight away, so the
+  // memory needed at launch stays small however much has been painted
+  for (const id of doc.painted ?? []) {
+    const s = surfaces.get(id);
+    if (!s) continue;
+    try {
       const b = await get(id);
-      if (!b) return;
+      if (!b) continue;
+      const img = await createImageBitmap(b);
+      loadSurfaceImage(s, img);
+      img.close();
       painted.add(id);
-      loadSurfaceImage(s, await blobToImage(b));
-    }),
-  );
+    } catch (e) {
+      console.warn(`Atelier: could not restore ${id}`, e);
+    }
+  }
   for (const s of surfaces.values()) s.saveDirty = false;
 }
 

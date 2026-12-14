@@ -10,7 +10,7 @@ import { LAMP, WINDOW, HALF_D } from './layout';
 
 RectAreaLightUniformsLib.init();
 
-const SHADOW_SIZE = { balanced: 1024, high: 2048, ultra: 4096 } as const;
+const SHADOW_SIZE = { low: 512, balanced: 1024, high: 2048, ultra: 4096 } as const;
 const POOL = 3;
 const BOUNCE = new THREE.Color('#d8c3ad');
 
@@ -41,9 +41,9 @@ export function Lighting() {
 
   useEffect(() => {
     const s = sun.current.shadow;
-    const size = LITE ? (quality === 'ultra' ? 2048 : 1024) : SHADOW_SIZE[quality];
+    const size = quality === 'low' ? 512 : LITE ? (quality === 'ultra' ? 2048 : 1024) : SHADOW_SIZE[quality];
     s.mapSize.set(size, size);
-    s.radius = quality === 'balanced' ? 3 : 5;
+    s.radius = quality === 'low' ? 2 : quality === 'balanced' ? 3 : 5;
     s.map?.dispose();
     s.map = null;
   }, [quality]);

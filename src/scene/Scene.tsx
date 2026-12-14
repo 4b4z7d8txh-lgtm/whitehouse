@@ -45,11 +45,14 @@ function Effects() {
       : quality === 'high'
         ? 'medium'
         : 'high';
-  const samples = LITE ? 2 : quality === 'balanced' ? 4 : 8;
+  // phones never multisample (sharpness comes from resolution instead), so
+  // changing quality there never rebuilds the effect chain
+  const samples = LITE || quality === 'low' ? 0 : quality === 'balanced' ? 4 : 8;
+  const ao = quality !== 'low' && !(LITE && quality === 'balanced');
   return (
     <EffectComposer multisampling={samples} enableNormalPass={false}>
       <N8AO
-        enabled={!(LITE && quality === 'balanced')}
+        enabled={ao}
         halfRes={quality === 'balanced' || LITE}
         quality={aoQ}
         aoRadius={0.7}

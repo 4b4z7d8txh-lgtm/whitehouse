@@ -135,14 +135,14 @@ function Menu() {
         <div className="menu-pop glass" ref={pop} style={pos ? { top: pos.top, left: pos.left } : undefined}>
           <p className="eyebrow">Quality</p>
           <div className="segmented">
-            {(['balanced', 'high', 'ultra'] as Quality[]).map((q) => (
+            {(['low', 'balanced', 'high', 'ultra'] as Quality[]).map((q) => (
               <button
                 key={q}
                 className={quality === q ? 'on' : ''}
                 onClick={() => {
                   if (q === quality) return;
                   set({ quality: q });
-                  if (IS_TOUCH && q !== 'balanced') useAtelier.getState().notify('Sharper image · the phone may run warmer');
+                  if (IS_TOUCH && (q === 'high' || q === 'ultra')) useAtelier.getState().notify('Sharper image · the phone may run warmer');
                 }}
               >
                 {q[0].toUpperCase() + q.slice(1)}
