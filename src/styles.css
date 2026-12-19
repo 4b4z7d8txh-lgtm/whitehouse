@@ -588,7 +588,7 @@ input[type='range']:active::-webkit-slider-thumb {
 .mode-toggle {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   height: 44px;
   padding: 4px;
   border-radius: 999px;
@@ -600,7 +600,7 @@ input[type='range']:active::-webkit-slider-thumb {
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc(50% - 4px);
+  width: calc((100% - 8px) / 3);
   border-radius: 999px;
   background: var(--ink);
   box-shadow: 0 2px 8px rgba(40, 32, 22, 0.25);
@@ -609,6 +609,10 @@ input[type='range']:active::-webkit-slider-thumb {
 
 .mode-thumb.paint {
   transform: translateX(100%);
+}
+
+.mode-thumb.furnish {
+  transform: translateX(200%);
 }
 
 .mode-toggle button {
@@ -1778,7 +1782,7 @@ input[type='range']:active::-webkit-slider-thumb {
   display: none;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1380px) {
   .tb-time {
     display: none;
   }
@@ -1843,7 +1847,7 @@ input[type='range']:active::-webkit-slider-thumb {
     top: 3px;
     bottom: 3px;
     left: 3px;
-    width: calc(50% - 3px);
+    width: calc((100% - 6px) / 3);
   }
   .mode-toggle button {
     min-width: 0;
@@ -2001,5 +2005,128 @@ input[type='range']:active::-webkit-slider-thumb {
 @media (hover: none) {
   .tip::after {
     display: none;
+  }
+}
+
+/* --------------------------------------------------------------- furnish & rooms */
+
+.furnish-tools {
+  flex-wrap: wrap;
+}
+
+.cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 760px;
+}
+
+.inspector-actions.top {
+  margin-top: 0;
+  margin-bottom: 4px;
+}
+
+.inspector-actions.top .primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.room-finder {
+  position: absolute;
+  top: 72px;
+  left: 16px;
+  pointer-events: auto;
+}
+
+.rf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  transition: transform 0.2s var(--ease);
+}
+
+.rf-pill:active {
+  transform: scale(0.97);
+}
+
+.rf-pop {
+  position: absolute;
+  top: 42px;
+  left: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  width: 340px;
+  padding: 14px;
+  background: var(--glass-strong);
+  animation: fade 0.25s var(--ease) both;
+}
+
+.rf-floor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rf-floor .eyebrow {
+  margin: 0 0 6px;
+}
+
+.rf-room {
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.rf-room:hover {
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
+}
+
+.rf-room.on {
+  background: var(--ink);
+  color: #f6f2ec;
+}
+
+.ui.hidden .room-finder {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .room-finder {
+    top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+    left: max(10px, env(safe-area-inset-left));
+  }
+  .rf-pop {
+    width: min(340px, calc(100vw - 20px));
+  }
+  .cat-chips {
+    gap: 5px;
+  }
+  .cat-chips .chip {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .furnish-tools .tool {
+    width: 40px;
+  }
+}
+
+@media (max-width: 430px) {
+  .mode-toggle button span {
+    display: none;
+  }
+  .mode-toggle button {
+    padding: 0 12px;
   }
 }

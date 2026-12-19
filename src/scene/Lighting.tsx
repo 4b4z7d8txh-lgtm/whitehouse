@@ -2,17 +2,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
-import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { LITE } from '../lib/device';
 import { daylight, daylightState, sampleDaylight } from '../lib/daylight';
-import { getState } from '../store/useAtelierStore';
-import { LAMP, WINDOW, HALF_D } from './layout';
+import { registry } from '../systems/registry';
+import { getState, useAtelier } from '../store/useAtelierStore';
 
-RectAreaLightUniformsLib.init();
-
-const SHADOW_SIZE = 1024;
-const POOL = 3;
-const BOUNCE = new THREE.Color('#d8c3ad');
+const SHADOW_SIZE = LITE ? 1024 : 2048;
+const POOL = 4;
 
 /** Placed lamps register their bulb positions here every frame. */
 export const lampBulbs: THREE.Vector3[] = [];
@@ -22,16 +18,14 @@ export const lampShades = new Set<THREE.MeshStandardMaterial>();
 export function Lighting() {
   const sun = useRef<THREE.DirectionalLight>(null!);
   const hemi = useRef<THREE.HemisphereLight>(null!);
-  const rect = useRef<THREE.RectAreaLight>(null!);
-  const bounce = useRef<THREE.PointLight>(null!);
-  const lamp = useRef<THREE.PointLight>(null!);
   const pool = useRef<(THREE.PointLight | null)[]>([]);
-  const { scene } = useThree();
+  const { scene, gl } = useThree();
+  const lastT = useRef(-1);
   const target = useMemo(() => new THREE.Object3D(), []);
 
   useEffect(() => {
     scene.add(target);
-    target.position.set(0, 1.0, -0.5);
+    target.position.set(0, 2.4, 0);
     sun.current.target = target;
     return () => {
       scene.remove(target);
@@ -47,9 +41,18 @@ export function Lighting() {
     s.map = null;
   }, []);
 
+  // the house barely changes from frame to frame: redraw shadows only when it does
   useEffect(() => {
-    rect.current.lookAt(0, (WINDOW.y0 + WINDOW.y1) / 2, 2);
-  }, []);
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    const unsub = useAtelier.subscribe((s, p) => {
+      if (s.objects !== p.objects || s.carryingId !== p.carryingId) registry.shadowDirty = true;
+    });
+    return () => {
+      unsub();
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl]);
 
   useFrame((_, dt) => {
     const want = getState().timeOfDay;
@@ -58,20 +61,23 @@ export function Lighting() {
     if (Math.abs(want - daylightState.t) < 0.0005) daylightState.t = want;
     sampleDaylight(daylightState.t);
 
-    sun.current.position.copy(target.position).addScaledVector(daylight.sunDir, 16);
+    const st = getState();
+    if (registry.shadowDirty || st.carryingId || registry.gizmoActive || Math.abs(daylightState.t - lastT.current) > 0.0004) {
+      gl.shadowMap.needsUpdate = true;
+      registry.shadowDirty = false;
+      lastT.current = daylightState.t;
+    }
+
+    sun.current.position.copy(target.position).addScaledVector(daylight.sunDir, 18);
     sun.current.color.copy(daylight.sunColor);
     sun.current.intensity = daylight.sunIntensity;
     hemi.current.color.copy(daylight.hemiSky);
     hemi.current.groundColor.copy(daylight.hemiGround);
-    hemi.current.intensity = daylight.hemi;
-    rect.current.color.copy(daylight.windowColor);
-    rect.current.intensity = daylight.window;
-    bounce.current.color.copy(daylight.sunColor).lerp(BOUNCE, 0.4);
-    bounce.current.intensity = daylight.sunIntensity * 0.45;
-    scene.environmentIntensity = daylight.env;
+    // indoors, most light arrives bounced: lift the sky fill to make up for it
+    hemi.current.intensity = daylight.hemi * 1.9;
+    scene.environmentIntensity = daylight.env * 1.15;
 
     const lampLevel = daylight.lamps;
-    lamp.current.intensity = lampLevel * 3.2;
     for (const m of lampShades) m.emissiveIntensity = 0.03 + lampLevel * 0.55;
     for (let i = 0; i < POOL; i++) {
       const l = pool.current[i];
@@ -91,30 +97,21 @@ export function Lighting() {
         castShadow
         shadow-bias={-0.0004}
         shadow-normalBias={0.025}
-        shadow-camera-left={-7}
-        shadow-camera-right={7}
-        shadow-camera-top={7}
-        shadow-camera-bottom={-7}
+        shadow-camera-left={-9.5}
+        shadow-camera-right={9.5}
+        shadow-camera-top={9.5}
+        shadow-camera-bottom={-9.5}
         shadow-camera-near={2}
-        shadow-camera-far={34}
+        shadow-camera-far={42}
       />
       <hemisphereLight ref={hemi} />
-      <rectAreaLight
-        ref={rect}
-        position={[0, (WINDOW.y0 + WINDOW.y1) / 2, -HALF_D + 0.02]}
-        width={WINDOW.x1 - WINDOW.x0}
-        height={WINDOW.y1 - WINDOW.y0}
-      />
-      {/* soft bounce off the sunlit floor */}
-      <pointLight ref={bounce} position={[0, 0.25, -1.8]} distance={7} decay={2} intensity={0} />
-      <pointLight ref={lamp} position={[LAMP.x, 1.6, LAMP.z]} distance={9} decay={2} color="#ffc98a" />
       {Array.from({ length: POOL }).map((_, i) => (
         <pointLight
           key={i}
           ref={(l) => {
             pool.current[i] = l;
           }}
-          distance={6}
+          distance={5}
           decay={2}
           color="#ffc98a"
           intensity={0}

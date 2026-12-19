@@ -236,3 +236,39 @@ export function roundedBox(w: number, h: number, d: number, r: number, seg = 3):
   // ExtrudeGeometry UVs are in world units already; normalise per-group by builder.
   return g;
 }
+
+/**
+ * A flat wall face of length L and height H (local x across, y up, facing +z),
+ * with rectangular openings. Openings that start at the floor become notches.
+ */
+export function faceGeometry(L: number, H: number, holes: { u0: number; u1: number; y0: number; y1: number }[]): THREE.BufferGeometry {
+  const hl = L / 2;
+  const ops = holes
+    .map((h) => ({ u0: Math.max(h.u0, -hl + 0.02), u1: Math.min(h.u1, hl - 0.02), y0: h.y0, y1: Math.min(h.y1, H - 0.02) }))
+    .filter((h) => h.u1 - h.u0 > 0.02 && h.y1 > h.y0)
+    .sort((a, b) => a.u0 - b.u0);
+  const s = new THREE.Shape();
+  s.moveTo(-hl, 0);
+  for (const h of ops) {
+    if (h.y0 > 0.001) continue;
+    s.lineTo(h.u0, 0);
+    s.lineTo(h.u0, h.y1);
+    s.lineTo(h.u1, h.y1);
+    s.lineTo(h.u1, 0);
+  }
+  s.lineTo(hl, 0);
+  s.lineTo(hl, H);
+  s.lineTo(-hl, H);
+  s.lineTo(-hl, 0);
+  for (const h of ops) {
+    if (h.y0 <= 0.001) continue;
+    const p = new THREE.Path();
+    p.moveTo(h.u0, h.y0);
+    p.lineTo(h.u0, h.y1);
+    p.lineTo(h.u1, h.y1);
+    p.lineTo(h.u1, h.y0);
+    p.lineTo(h.u0, h.y0);
+    s.holes.push(p);
+  }
+  return new THREE.ShapeGeometry(s, 1);
+}

@@ -42,8 +42,11 @@ export const kv = {
   keys: () => tx<IDBValidKey[]>('readonly', (s) => s.getAllKeys()),
 };
 
+/** Version 2 is the whole house; single-room saves from version 1 are not reopened. */
+export const DOC_VERSION = 2;
+
 export interface RoomDoc {
-  version: 1;
+  version: typeof DOC_VERSION;
   roomName: string;
   timeOfDay: number;
   objects: PlacedObject[];
@@ -96,7 +99,7 @@ export async function saveRoom(doc: Omit<RoomDoc, 'finishes' | 'painted' | 'vers
     );
   }
   await Promise.all(jobs);
-  const full: RoomDoc = { ...doc, version: 1, finishes: finishes(), painted: [...painted] };
+  const full: RoomDoc = { ...doc, version: DOC_VERSION, finishes: finishes(), painted: [...painted] };
   await kv.set('room', full);
 }
 
@@ -129,7 +132,7 @@ async function applySurfaces(doc: RoomDoc, get: (id: string) => Promise<Blob | u
 export async function loadRoom(): Promise<RoomDoc | null> {
   try {
     const doc = await kv.get<RoomDoc>('room');
-    if (!doc || doc.version !== 1) return null;
+    if (!doc || doc.version !== DOC_VERSION) return null;
     await applySurfaces(doc, (id) => kv.get<Blob>(`surface:${id}`));
     return doc;
   } catch (e) {
@@ -171,13 +174,16 @@ export async function saveSnapshot(slot: number, name: string, doc: RoomDoc, thu
 
 export async function listSnapshots(): Promise<(Snapshot | null)[]> {
   const out: (Snapshot | null)[] = [];
-  for (let i = 0; i < SNAPSHOT_SLOTS; i++) out.push((await kv.get<Snapshot>(`snap:${i}`)) ?? null);
+  for (let i = 0; i < SNAPSHOT_SLOTS; i++) {
+    const snap = (await kv.get<Snapshot>(`snap:${i}`)) ?? null;
+    out.push(snap && snap.doc?.version === DOC_VERSION ? snap : null);
+  }
   return out;
 }
 
 export async function loadSnapshot(slot: number): Promise<RoomDoc | null> {
   const snap = await kv.get<Snapshot>(`snap:${slot}`);
-  if (!snap) return null;
+  if (!snap || snap.doc?.version !== DOC_VERSION) return null;
   for (const s of surfaces.values()) resetSurface(s);
   await applySurfaces(snap.doc, async (id) => snap.surfaces[id]);
   // mark everything so the live room is rewritten from the snapshot

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Box2 } from '../scene/layout';
+import type { Box2 } from '../scene/plan';
 
 /** Meshes the user can aim at, kept outside React state for fast raycasting. */
 export const registry = {
@@ -11,6 +11,8 @@ export const registry = {
   overlays: new Set<THREE.Object3D>(),
   /** True while the pointer is over / dragging the transform gizmo. */
   gizmoActive: false,
+  /** Set when something that casts shadows moved; the shadow map is redrawn once. */
+  shadowDirty: true,
 };
 
 export function aimTargets(): THREE.Object3D[] {

@@ -4,8 +4,8 @@ import { useAtelier } from '../store/useAtelierStore';
 const STEPS = [
   {
     title: 'Walk',
-    desk: 'Use W A S D or the arrow keys to move through the room. Hold Shift to walk a little faster.',
-    touch: 'Put two fingers on the screen and slide them up to walk forward, or down to step back.',
+    desk: 'Use W A S D or the arrow keys to move through the house, and walk up the stairs to the bedrooms. Hold Shift to go faster. The room name at the top left jumps you to any room.',
+    touch: 'Put two fingers on the screen and slide them up to walk forward, or down to step back. Tap the room name at the top left to jump to any room.',
   },
   {
     title: 'Look',
@@ -14,8 +14,8 @@ const STEPS = [
   },
   {
     title: 'Decorate',
-    desk: 'Switch to Paint with the toggle at the top right, or press Space. Aim at any surface and click to paint. Press Tab for tools, colours, textures and objects.',
-    touch: 'Switch to Paint with the toggle at the top right. Tap a wall to choose it, then tap a colour to repaint it all at once. Open Tools for brushes — sweep one finger to paint, and turn with two fingers.',
+    desk: 'Paint (Space) colours any wall, floor or piece of furniture — press Tab for tools and colours. Furnish (E) opens the furniture catalogue: click to place, or Select a piece to move, restyle, recolour or remove it.',
+    touch: 'Paint: tap a wall, then a colour, to repaint it all at once. Furnish: open Furniture to add pieces, or choose Select and tap any piece to move, restyle, recolour or remove it.',
   },
 ];
 

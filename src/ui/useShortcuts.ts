@@ -30,6 +30,7 @@ export function useShortcuts() {
         else if (s.selectedSurface) s.set({ selectedSurface: null });
         else if (s.focus) s.set({ focus: false });
         else if (s.dockOpen) s.set({ dockOpen: false });
+        else if (s.selectedId) s.set({ selectedId: null });
         return;
       }
       if (s.modal) return;
@@ -42,6 +43,11 @@ export function useShortcuts() {
       if (e.code === 'Space') {
         e.preventDefault();
         setMode(s.mode === 'walk' ? 'paint' : 'walk');
+        audio.tick('soft');
+        return;
+      }
+      if (e.code === 'KeyE') {
+        setMode(s.mode === 'furnish' ? 'walk' : 'furnish');
         audio.tick('soft');
         return;
       }
@@ -58,8 +64,9 @@ export function useShortcuts() {
       const digit = /^Digit([0-9])$/.exec(e.code);
       if (digit) {
         const n = parseInt(digit[1], 10);
-        const t = TOOLS[n === 0 ? 9 : n - 1];
+        const t = TOOLS[n - 1];
         if (t) selectTool(t.id);
+        else if (n === 0) selectTool('move');
         return;
       }
       if (e.code === 'KeyR' || e.code === 'KeyQ') {
@@ -67,10 +74,10 @@ export function useShortcuts() {
         if (s.tool === 'place' || s.carryingId) {
           s.set({ placeRotation: (s.placeRotation + dir * 15 + 360) % 360 });
           audio.tick('soft');
-        } else if (s.selectedId) rotateObject(s.selectedId, dir as 1 | -1);
+        } else if (s.selectedId && s.mode === 'furnish') rotateObject(s.selectedId, dir as 1 | -1);
         return;
       }
-      if ((e.code === 'Delete' || e.code === 'Backspace') && s.selectedId) {
+      if ((e.code === 'Delete' || e.code === 'Backspace') && s.selectedId && s.mode === 'furnish') {
         removeObject(s.selectedId);
         audio.tick('soft');
         return;

@@ -2,13 +2,25 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { audio } from '../lib/audio';
-import { ARRIVE, ARRIVE_YAW, EYE, HALF_D, HALF_W, START, STATIC_COLLIDERS, type Box2 } from '../scene/layout';
+import {
+  ARRIVE,
+  BOUNDS,
+  EYE,
+  LEVEL_H,
+  START,
+  STATIC_COLLIDERS,
+  T,
+  levelOf,
+  onStairs,
+  roomAt,
+  stairHeight,
+} from '../scene/plan';
 import { cancelCarry } from '../systems/PlacementSystem';
 import { registry } from '../systems/registry';
 import { getState, PAINT_TOOLS, STROKE_TOOLS, useAtelier } from '../store/useAtelierStore';
 import { input, isTyping, pressAt, release, rig } from './input';
 
-const RADIUS = 0.3;
+const RADIUS = 0.26;
 const WALK = 1.45;
 const RUN = 2.6;
 const MOUSE_SENS = 0.0021;
@@ -16,21 +28,25 @@ const TOUCH_SENS = 0.0052;
 
 /** Where the entrance glide ends (restored pose or the default). */
 export const introPlan = {
-  to: ARRIVE.clone(),
-  yaw: ARRIVE_YAW,
+  to: new THREE.Vector3(ARRIVE.x, ARRIVE.y, ARRIVE.z),
+  yaw: ARRIVE.yaw,
   pitch: -0.04,
+  /** A saved pose upstairs: glide into the hall, then step there. */
+  then: null as null | { position: THREE.Vector3; yaw: number; pitch: number },
 };
 
-rig.position.copy(START);
+const START_V = new THREE.Vector3(START.x, START.y, START.z);
+rig.position.copy(START_V);
 rig.yaw = 0;
 rig.pitch = -0.02;
 
-function collide(p: THREE.Vector3) {
-  p.x = THREE.MathUtils.clamp(p.x, -HALF_W + RADIUS, HALF_W - RADIUS);
-  p.z = THREE.MathUtils.clamp(p.z, -HALF_D + RADIUS, HALF_D - RADIUS);
-  const boxes: Box2[] = [...STATIC_COLLIDERS, ...registry.dynamicColliders.values()];
+function collide(p: THREE.Vector3, level: 0 | 1) {
+  const m = T / 2 + RADIUS;
+  p.x = THREE.MathUtils.clamp(p.x, BOUNDS.x0 + m, BOUNDS.x1 - m);
+  p.z = THREE.MathUtils.clamp(p.z, BOUNDS.z0 + m, BOUNDS.z1 - m);
   for (let iter = 0; iter < 2; iter++) {
-    for (const b of boxes) {
+    for (const list of [STATIC_COLLIDERS, registry.dynamicColliders.values()]) for (const b of list) {
+      if (b.level !== undefined && b.level !== level) continue;
       const cx = THREE.MathUtils.clamp(p.x, b.x0, b.x1);
       const cz = THREE.MathUtils.clamp(p.z, b.z0, b.z1);
       const dx = p.x - cx;
@@ -62,7 +78,7 @@ export function FirstPersonControls() {
   const { camera, gl } = useThree();
   const phase = useAtelier((s) => s.phase);
   const introT = useRef(0);
-  const introFrom = useRef({ pos: START.clone(), yaw: 0, pitch: -0.02 });
+  const introFrom = useRef({ pos: START_V.clone(), yaw: 0, pitch: -0.02 });
 
   // ---------------------------------------------------------------- pointer, keys, touch
   useEffect(() => {
@@ -281,7 +297,7 @@ export function FirstPersonControls() {
           continue;
         }
         const moved = Math.hypot(t.clientX - tr.sx, t.clientY - tr.sy);
-        if (s.mode === 'paint' && !multi && moved < 12 && e.timeStamp - tr.t < 350) {
+        if (s.mode !== 'walk' && !multi && moved < 12 && e.timeStamp - tr.t < 350) {
           // a quick tap: one dab, one fill, one placement or one selection
           pressAt(ndc(t));
           requestAnimationFrame(() => requestAnimationFrame(() => release()));
@@ -341,8 +357,8 @@ export function FirstPersonControls() {
   useEffect(() => {
     if (phase === 'intro') {
       introT.current = 0;
-      introFrom.current = { pos: START.clone(), yaw: 0, pitch: -0.02 };
-      rig.position.copy(START);
+      introFrom.current = { pos: START_V.clone(), yaw: 0, pitch: -0.02 };
+      rig.position.copy(START_V);
       rig.yaw = 0;
       rig.pitch = -0.02;
     }
@@ -359,7 +375,7 @@ export function FirstPersonControls() {
     if (s.phase === 'title') {
       // a slow, breathing establishing view from the doorway
       const t = performance.now() / 1000;
-      rig.position.copy(START);
+      rig.position.copy(START_V);
       rig.yaw = Math.sin(t * 0.08) * 0.05;
       rig.pitch = -0.02 + Math.sin(t * 0.11) * 0.01;
     } else if (s.phase === 'intro') {
@@ -369,7 +385,16 @@ export function FirstPersonControls() {
       rig.position.lerpVectors(f.pos, introPlan.to, k);
       rig.yaw = f.yaw + (introPlan.yaw - f.yaw) * k;
       rig.pitch = f.pitch + (introPlan.pitch - f.pitch) * k;
-      if (introT.current >= 1) s.set({ phase: 'studio' });
+      if (introT.current >= 1) {
+        const then = introPlan.then;
+        if (then) {
+          rig.position.copy(then.position);
+          rig.yaw = then.yaw;
+          rig.pitch = then.pitch;
+          introPlan.then = null;
+        }
+        s.set({ phase: 'studio' });
+      }
     } else {
       // look
       if (input.look.lengthSq() > 0) {
@@ -401,8 +426,14 @@ export function FirstPersonControls() {
       want.copy(fwd).multiplyScalar(mz * speed).addScaledVector(right, mx * speed);
       const accel = want.lengthSq() > 0.001 ? 6 : 9;
       rig.velocity.lerp(want, 1 - Math.exp(-dt * accel));
-      rig.position.addScaledVector(rig.velocity, dt);
-      collide(rig.position);
+      const level = levelOf(rig.position.y);
+      rig.position.x += rig.velocity.x * dt;
+      rig.position.z += rig.velocity.z * dt;
+      collide(rig.position, level);
+      // stand on the stairs, or on whichever floor we are on
+      const ground = onStairs(rig.position.x, rig.position.z) ? stairHeight(rig.position.z) : level * LEVEL_H;
+      rig.position.y += (ground - rig.position.y) * (1 - Math.exp(-dt * 18));
+      if (Math.abs(ground - rig.position.y) < 0.002) rig.position.y = ground;
 
       const sp = rig.velocity.length();
       rig.moved += sp * dt;
@@ -423,9 +454,15 @@ export function FirstPersonControls() {
     }
 
     const bobAmt = s.headBob && s.phase === 'studio' ? Math.min(1, rig.velocity.length() / WALK) : 0;
+    if (s.phase === 'studio') {
+      const room = roomAt(rig.position.x, rig.position.z, levelOf(rig.position.y));
+      const here = onStairs(rig.position.x, rig.position.z) ? 'Staircase' : room?.name ?? '';
+      if (here !== s.here) s.set({ here });
+    }
+
     camera.position.set(
       rig.position.x,
-      EYE + Math.abs(Math.sin(rig.bob)) * 0.014 * bobAmt - 0.007 * bobAmt,
+      rig.position.y + EYE + Math.abs(Math.sin(rig.bob)) * 0.014 * bobAmt - 0.007 * bobAmt,
       rig.position.z,
     );
     camera.rotation.set(rig.pitch + Math.sin(rig.bob * 2) * 0.0015 * bobAmt, rig.yaw, Math.sin(rig.bob) * 0.0012 * bobAmt, 'YXZ');

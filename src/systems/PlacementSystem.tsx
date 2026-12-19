@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import { input, rig } from '../controls/input';
 import { audio } from '../lib/audio';
 import { history } from '../lib/history';
-import { CATALOGUE, DecorModel } from '../scene/Decor';
-import { HALF_D, HALF_W } from '../scene/layout';
+import { LITE } from '../lib/device';
+import { CATALOGUE, DecorModel, sizeOf } from '../scene/Catalogue';
 import { lampBulbs } from '../scene/Lighting';
+import { BOUNDS, CEIL, LEVEL_H, faceInward, levelOf, nearestFace } from '../scene/plan';
 import { getState, newId, useAtelier, type PlacedObject } from '../store/useAtelierStore';
 import { aim } from './Interaction';
 import { registry } from './registry';
@@ -65,7 +66,7 @@ const q1 = new THREE.Quaternion();
 const q2 = new THREE.Quaternion();
 
 /** Pose for an object of `kind` at the current aim, or null when it cannot go there. */
-function solvePose(kind: PlacedObject['kind'], rotationDeg: number) {
+function solvePose(kind: PlacedObject['kind'], variant: number, rotationDeg: number) {
   if (!aim.hit) return null;
   const item = CATALOGUE[kind];
   const n = aim.normal;
@@ -80,20 +81,50 @@ function solvePose(kind: PlacedObject['kind'], rotationDeg: number) {
     p.addScaledVector(n, 0.003);
     return { position: p, quaternion: q };
   }
+  if (item.mount === 'ceiling') {
+    if (n.y > -0.7) return null;
+    const yaw = Math.round(Math.atan2(rig.position.x - p.x, rig.position.z - p.z) / (Math.PI / 12)) * (Math.PI / 12) + rot;
+    return { position: p, quaternion: new THREE.Quaternion().setFromAxisAngle(Y, yaw) };
+  }
   if (n.y < 0.7) return null;
-  // floor: face the viewer, snapped to 15°, or square up to a nearby wall
+  // floor: face the viewer, snapped to 15°, or back up against a nearby wall
+  const level = levelOf(p.y + 0.3);
+  const onFloor = Math.abs(p.y - level * LEVEL_H) < 0.05;
   let yaw = Math.atan2(rig.position.x - p.x, rig.position.z - p.z);
-  const walls = [
-    { d: p.x + HALF_W, yaw: Math.PI / 2 },
-    { d: HALF_W - p.x, yaw: -Math.PI / 2 },
-    { d: p.z + HALF_D, yaw: 0 },
-    { d: HALF_D - p.z, yaw: Math.PI },
-  ].sort((a, b) => a.d - b.d);
-  if (walls[0].d < 0.6) yaw = walls[0].yaw;
+  const [, , d] = sizeOf(kind, variant);
+  const near = onFloor ? nearestFace(p.x, p.z, level) : null;
+  const reach = item.against ? d / 2 + 0.45 : 0.6;
+  if (near && near.dist < reach) {
+    const [ix, iz] = faceInward(near.face);
+    yaw = Math.atan2(ix, iz);
+    if (item.against && rotationDeg === 0) {
+      // slide back until it touches the wall
+      const push = d / 2 + 0.005 - near.dist;
+      p.x += ix * push;
+      p.z += iz * push;
+    }
+  }
   const step = Math.PI / 12;
   yaw = Math.round(yaw / step) * step + rot;
   const q = new THREE.Quaternion().setFromAxisAngle(Y, yaw);
   return { position: p, quaternion: q };
+}
+
+/** Floor area an object blocks for walking, or null. */
+function footprint(o: PlacedObject) {
+  const item = CATALOGUE[o.kind];
+  if (!item || item.mount !== 'floor' || item.walkable) return null;
+  const level = levelOf(o.position[1] + 0.3);
+  if (Math.abs(o.position[1] - level * LEVEL_H) > 0.05) return null; // sitting on furniture
+  const [w, h, d] = sizeOf(o.kind, o.variant);
+  if (h < 0.3) return null;
+  const yaw = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(...o.quaternion), 'YXZ').y;
+  const c = Math.abs(Math.cos(yaw));
+  const sn = Math.abs(Math.sin(yaw));
+  // a little smaller than the real thing so you can get close
+  const hx = ((w * c + d * sn) / 2) * o.scale * 0.85;
+  const hz = ((w * sn + d * c) / 2) * o.scale * 0.85;
+  return { x0: o.position[0] - hx, x1: o.position[0] + hx, z0: o.position[2] - hz, z1: o.position[2] + hz, level };
 }
 
 // ---------------------------------------------------------------- components
@@ -109,18 +140,21 @@ const PlacedItem = memo(function PlacedItem({ obj }: { obj: PlacedObject }) {
     };
   }, [obj.id]);
   useEffect(() => {
-    const item = CATALOGUE[obj.kind];
-    if (item.radius > 0 && item.mount === 'floor' && obj.position[1] < 0.05) {
-      const r = item.radius * obj.scale;
-      registry.dynamicColliders.set(obj.id, { x0: obj.position[0] - r, z0: obj.position[2] - r, x1: obj.position[0] + r, z1: obj.position[2] + r });
-    } else registry.dynamicColliders.delete(obj.id);
+    const f = footprint(obj);
+    if (f) registry.dynamicColliders.set(obj.id, f);
+    else registry.dynamicColliders.delete(obj.id);
     return () => {
       registry.dynamicColliders.delete(obj.id);
     };
   }, [obj]);
+  useLayoutEffect(() => {
+    // phones: furniture receives shadows but does not cast them
+    if (!LITE) return;
+    ref.current.traverse((o) => (o.castShadow = false));
+  });
   return (
     <group ref={ref} position={obj.position} quaternion={obj.quaternion} scale={obj.scale}>
-      <DecorModel kind={obj.kind} variant={obj.variant} />
+      <DecorModel kind={obj.kind} variant={obj.variant} color={obj.color} />
     </group>
   );
 });
@@ -134,6 +168,8 @@ export function PlacementSystem() {
   const carryingId = useAtelier((s) => s.carryingId);
   const locked = useAtelier((s) => s.locked);
   const gizmoMode = useAtelier((s) => s.gizmoMode);
+  const mode = useAtelier((s) => s.mode);
+  const touch = useAtelier((s) => s.touch);
   const ghost = useRef<THREE.Group>(null!);
   const carryStart = useRef<PlacedObject | null>(null);
   const { camera } = useThree();
@@ -173,7 +209,7 @@ export function PlacementSystem() {
       const obj = s.objects.find((o) => o.id === s.carryingId);
       ghost.current.visible = false;
       if (!root || !obj) return;
-      const pose = aim.active ? solvePose(obj.kind, s.placeRotation) : null;
+      const pose = aim.active ? solvePose(obj.kind, obj.variant, s.placeRotation) : null;
       if (pose) {
         root.position.copy(pose.position);
         root.quaternion.copy(pose.quaternion);
@@ -200,8 +236,8 @@ export function PlacementSystem() {
     }
 
     // ghost preview
-    if (s.tool === 'place' && aim.active) {
-      const pose = solvePose(s.placeKind, s.placeRotation);
+    if (s.mode === 'furnish' && s.tool === 'place' && aim.active) {
+      const pose = solvePose(s.placeKind, s.placeVariant, s.placeRotation);
       ghost.current.visible = !!pose;
       if (pose) {
         ghost.current.position.copy(pose.position);
@@ -217,20 +253,19 @@ export function PlacementSystem() {
             scale: 1,
           });
           audio.tick('place');
-          // next one gets a fresh variation
-          const v = CATALOGUE[s.placeKind].variants;
-          if (v > 1) s.set({ placeVariant: (s.placeVariant + 1) % v });
+          s.notify(`${CATALOGUE[s.placeKind].name} added`);
         }
       }
     } else {
       ghost.current.visible = false;
     }
 
-    // move tool: pick up / select
-    if (s.tool === 'move' && input.pressed && !input.claimed) {
+    // select tool: the first click selects, a second click on the same piece picks it up
+    if (s.mode === 'furnish' && s.tool === 'move' && input.pressed && !input.claimed) {
       input.claimed = true;
       if (aim.placedId) {
-        s.set({ selectedId: aim.placedId, carryingId: aim.placedId, placeRotation: 0 });
+        if (s.selectedId === aim.placedId) s.set({ carryingId: aim.placedId, placeRotation: 0 });
+        else s.set({ selectedId: aim.placedId });
         audio.tick('select');
       } else if (s.selectedId) {
         s.set({ selectedId: null });
@@ -240,7 +275,7 @@ export function PlacementSystem() {
   }, -1);
 
   const selectedObj = selectedId ? registry.placed.get(selectedId) : undefined;
-  const showGizmo = !!selectedObj && !locked && !carryingId && tool !== 'place';
+  const showGizmo = !!selectedObj && !locked && !carryingId && tool !== 'place' && mode === 'furnish' && !touch;
 
   return (
     <>
@@ -248,7 +283,7 @@ export function PlacementSystem() {
         <PlacedItem key={o.id} obj={o} />
       ))}
       <group ref={ghost} visible={false}>
-        {tool === 'place' && <DecorModel key={`${placeKind}-${placeVariant}`} kind={placeKind} variant={placeVariant} ghost />}
+        {tool === 'place' && mode === 'furnish' && <DecorModel key={`${placeKind}-${placeVariant}`} kind={placeKind} variant={placeVariant} ghost />}
       </group>
       {showGizmo && (
         <TransformControls
@@ -268,9 +303,9 @@ export function PlacementSystem() {
               const k = THREE.MathUtils.clamp((g.scale.x + g.scale.y + g.scale.z) / 3, 0.4, 2.5);
               g.scale.setScalar(k);
             }
-            g.position.y = Math.max(0, g.position.y);
-            g.position.x = THREE.MathUtils.clamp(g.position.x, -HALF_W, HALF_W);
-            g.position.z = THREE.MathUtils.clamp(g.position.z, -HALF_D, HALF_D);
+            g.position.y = THREE.MathUtils.clamp(g.position.y, 0, LEVEL_H + CEIL);
+            g.position.x = THREE.MathUtils.clamp(g.position.x, BOUNDS.x0, BOUNDS.x1);
+            g.position.z = THREE.MathUtils.clamp(g.position.z, BOUNDS.z0, BOUNDS.z1);
           }}
           onMouseUp={() => {
             const g = selectedObj!;
@@ -309,12 +344,12 @@ export function cancelCarry() {
 }
 
 /** Rotate an object 15° about its mounting axis. */
-export function rotateObject(id: string, dir: 1 | -1) {
+export function rotateObject(id: string, dir: 1 | -1, step = 15) {
   const o = getState().objects.find((x) => x.id === id);
   if (!o) return;
   const q = new THREE.Quaternion(...o.quaternion);
   const axis = CATALOGUE[o.kind].mount === 'wall' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
-  q.multiply(new THREE.Quaternion().setFromAxisAngle(axis, dir * THREE.MathUtils.degToRad(15)));
+  q.multiply(new THREE.Quaternion().setFromAxisAngle(axis, dir * THREE.MathUtils.degToRad(step)));
   updateObject(id, { quaternion: q.toArray() as [number, number, number, number] }, true, 'Rotate');
 }
 
@@ -322,7 +357,7 @@ export function duplicateObject(id: string) {
   const o = getState().objects.find((x) => x.id === id);
   if (!o) return;
   // offset along the object's own right-hand axis so wall pieces stay on the wall
-  const off = new THREE.Vector3(0.35 * o.scale, 0, 0).applyQuaternion(new THREE.Quaternion(...o.quaternion));
+  const off = new THREE.Vector3((sizeOf(o.kind, o.variant)[0] + 0.1) * o.scale, 0, 0).applyQuaternion(new THREE.Quaternion(...o.quaternion));
   const copy: PlacedObject = {
     ...o,
     id: newId(),

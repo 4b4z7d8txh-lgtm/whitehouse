@@ -9,18 +9,14 @@ import { PaintingSystem } from '../systems/PaintingSystem';
 import { PlacementSystem } from '../systems/PlacementSystem';
 import { registry } from '../systems/registry';
 import { useAtelier } from '../store/useAtelierStore';
-import { DustMotes } from './DustMotes';
-import { Furniture } from './Furniture';
+import { House } from './House';
 import { Lighting } from './Lighting';
-import { Room } from './Room';
 
 export function Scene() {
   return (
     <>
       <Lighting />
-      <Room />
-      <Furniture />
-      <DustMotes />
+      <House />
       <FirstPersonControls />
       <Interaction />
       <PaintingSystem />

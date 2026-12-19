@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { input } from '../controls/input';
 import { surfaces } from '../lib/paint';
-import { CATALOGUE } from '../scene/Decor';
+import { CATALOGUE } from '../scene/Catalogue';
 import { getState, PAINT_TOOLS, STROKE_TOOLS, useAtelier } from '../store/useAtelierStore';
 import { aimTargets, placedIdOf, registry, surfaceIdOf } from './registry';
 
@@ -37,7 +37,7 @@ function edgesFor(mesh: THREE.Mesh) {
 
 export function canAim() {
   const s = getState();
-  return s.phase === 'studio' && s.mode === 'paint' && !s.modal && !s.focus && (s.locked || s.lockUnavailable) && !s.exporting;
+  return s.phase === 'studio' && s.mode !== 'walk' && !s.modal && !s.focus && (s.locked || s.lockUnavailable) && !s.exporting;
 }
 
 /** Aims, outlines the hovered surface, and draws the brush cursor. */
@@ -136,11 +136,11 @@ export function Interaction() {
       const o = s.objects.find((x) => x.id === aim.placedId);
       label = o ? CATALOGUE[o.kind].name : null;
     } else if (aim.surfaceId) label = surfaces.get(aim.surfaceId)?.label ?? null;
-    if (s.tool === 'place' && !aim.placedId) label = label ? `Place on ${label}` : null;
+    if (s.mode === 'furnish' && !aim.placedId) label = s.tool === 'place' && label ? `Place on ${label}` : null;
     if (label !== s.hoverLabel) s.set({ hoverLabel: label });
 
     // outline
-    const paintMode = PAINT_TOOLS.includes(s.tool);
+    const paintMode = s.mode === 'paint' && PAINT_TOOLS.includes(s.tool);
     const chosen = s.tool === 'surface' && s.selectedSurface ? surfaces.get(s.selectedSurface)?.mesh ?? null : null;
     const wantMesh = chosen ?? (paintMode && aim.surfaceId ? surfaces.get(aim.surfaceId)?.mesh ?? null : null);
     if (wantMesh !== outlined.mesh) {
@@ -154,7 +154,7 @@ export function Interaction() {
       }
     }
     if (outlined.line) outlined.line.visible = !s.exporting;
-    const showBox = s.tool === 'move' && aim.placedId && !s.carryingId && !s.exporting;
+    const showBox = s.mode === 'furnish' && s.tool === 'move' && aim.placedId && !s.carryingId && !s.exporting;
     outlined.box.visible = !!showBox;
     if (showBox) {
       const root = registry.placed.get(aim.placedId!);
@@ -162,7 +162,7 @@ export function Interaction() {
     }
 
     // brush cursor
-    const showRing = !!(STROKE_TOOLS.includes(s.tool) && aim.surfaceId && !s.exporting);
+    const showRing = !!(s.mode === 'paint' && STROKE_TOOLS.includes(s.tool) && aim.surfaceId && !s.exporting);
     ring.visible = showRing;
     if (showRing) {
       const r = s.brushSize;

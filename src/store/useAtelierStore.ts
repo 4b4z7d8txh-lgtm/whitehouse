@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { Category } from '../scene/Catalogue';
+import { defaultObjects } from '../scene/defaults';
 import { registry } from '../systems/registry';
 import type { FinishKind, TextureKind } from '../lib/palette';
 
@@ -17,18 +19,8 @@ export type Tool =
 export const PAINT_TOOLS: Tool[] = ['surface', 'brush', 'roller', 'spray', 'bucket', 'eraser', 'texture', 'material'];
 export const STROKE_TOOLS: Tool[] = ['brush', 'roller', 'spray', 'eraser', 'texture'];
 
-export type ObjectKind =
-  | 'artwork'
-  | 'mirror'
-  | 'plant'
-  | 'cushion'
-  | 'vase'
-  | 'tableLamp'
-  | 'floorLamp'
-  | 'rug'
-  | 'sideTable'
-  | 'shelf'
-  | 'stool';
+/** A key of the furniture catalogue (see scene/Catalogue.tsx). */
+export type ObjectKind = string;
 
 export interface PlacedObject {
   id: string;
@@ -37,9 +29,11 @@ export interface PlacedObject {
   quaternion: [number, number, number, number];
   scale: number;
   variant: number;
+  /** Chosen colour for furniture that can be recoloured. */
+  color?: string;
 }
 
-export type Mode = 'walk' | 'paint';
+export type Mode = 'walk' | 'paint' | 'furnish';
 export type Phase = 'title' | 'intro' | 'studio';
 export type Modal = null | 'gallery' | 'reset' | 'menu';
 
@@ -51,7 +45,7 @@ export interface CameraPose {
 
 interface State {
   phase: Phase;
-  /** Walk: move and look only. Paint: aim, paint and decorate. */
+  /** Walk: move and look only. Paint: aim and paint. Furnish: add, move and change furniture. */
   mode: Mode;
   ready: boolean;
   tool: Tool;
@@ -72,6 +66,10 @@ interface State {
   lockUnavailable: boolean;
   touch: boolean;
   hoverLabel: string | null;
+  /** The room the viewer is standing in. */
+  here: string;
+  /** Furniture catalogue category shown in Furnish mode. */
+  category: Category;
   selectedId: string | null;
   gizmoMode: 'translate' | 'rotate' | 'scale';
   carryingId: string | null;
@@ -100,7 +98,7 @@ export const useAtelier = create<State>((set) => ({
   texture: 'solid',
   finish: 'matte',
   brushSize: 0.14,
-  placeKind: 'artwork',
+  placeKind: 'sofa',
   placeVariant: 0,
   placeRotation: 0,
   dockOpen: false,
@@ -108,16 +106,18 @@ export const useAtelier = create<State>((set) => ({
   muted: false,
   headBob: true,
   timeOfDay: 0.5,
-  roomName: 'The Garden Room',
+  roomName: 'Our House',
   locked: false,
   lockUnavailable: false,
   touch: false,
   hoverLabel: null,
+  here: '',
+  category: 'Living',
   selectedId: null,
   gizmoMode: 'translate',
   carryingId: null,
   selectedSurface: null,
-  objects: [],
+  objects: defaultObjects(),
   canUndo: false,
   canRedo: false,
   onboardingStep: 0,
@@ -135,20 +135,23 @@ export function newId() {
   return Math.random().toString(36).slice(2, 10);
 }
 
-/** Switch between walking and painting, tidying up anything paint-only. */
+export const FURNISH_TOOLS: Tool[] = ['place', 'move'];
+
+/** Switch between walking, painting and furnishing, tidying up whatever the old mode left open. */
 export function setMode(mode: Mode) {
   const s = getState();
   if (s.mode === mode) return;
-  if (mode === 'walk') {
+  if (s.carryingId) {
     // put a carried object back where it came from
-    const o = s.carryingId ? s.objects.find((x) => x.id === s.carryingId) : null;
+    const o = s.objects.find((x) => x.id === s.carryingId);
     const root = o ? registry.placed.get(o.id) : null;
     if (o && root) {
       root.position.set(...o.position);
       root.quaternion.set(...o.quaternion);
     }
-    s.set({ mode, dockOpen: false, selectedId: null, carryingId: null, selectedSurface: null, hoverLabel: null });
-  } else {
-    s.set({ mode });
   }
+  const tidy = { selectedId: null, carryingId: null, selectedSurface: null, hoverLabel: null };
+  if (mode === 'walk') s.set({ mode, dockOpen: false, ...tidy });
+  else if (mode === 'paint') s.set({ mode, ...tidy, tool: PAINT_TOOLS.includes(s.tool) ? s.tool : 'surface' });
+  else s.set({ mode, ...tidy, tool: 'move' });
 }

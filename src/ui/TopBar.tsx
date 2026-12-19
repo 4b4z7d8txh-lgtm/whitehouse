@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { audio } from '../lib/audio';
 import { timeLabel } from '../lib/daylight';
 import { input } from '../controls/input';
-import { setMode, useAtelier } from '../store/useAtelierStore';
+import { setMode, useAtelier, type Mode } from '../store/useAtelierStore';
 import { exportImage } from './actions';
 import { Icon } from './Icons';
 import { Tip } from './Tip';
@@ -28,7 +28,7 @@ export function TopBar() {
           spellCheck={false}
           onChange={(e) => set({ roomName: e.target.value })}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          aria-label="Room name"
+          aria-label="House name"
         />
       </div>
 
@@ -184,7 +184,7 @@ function Menu() {
               setOpen(false);
             }}
           >
-            Reset room…
+            Reset the house…
           </button>
         </div>
       ,
@@ -194,27 +194,30 @@ function Menu() {
   );
 }
 
-/** Walk / Paint switch — always in the top-right corner. */
+/** Walk / Paint / Furnish switch — always in the top-right corner. */
 export function ModeToggle() {
   const mode = useAtelier((s) => s.mode);
-  const pick = (m: 'walk' | 'paint') => {
+  const pick = (m: Mode) => {
     if (m === mode) return;
     input.primary = false;
     input.stick.set(0, 0);
     setMode(m);
     audio.tick('soft');
   };
+  const opts: { id: Mode; label: string; icon: ReactNode }[] = [
+    { id: 'walk', label: 'Walk', icon: <Icon.walk size={16} /> },
+    { id: 'paint', label: 'Paint', icon: <Icon.brush size={16} /> },
+    { id: 'furnish', label: 'Furnish', icon: <Icon.sofa size={16} /> },
+  ];
   return (
     <div className="mode-toggle glass" role="radiogroup" aria-label="Mode">
       <span className={`mode-thumb ${mode}`} aria-hidden />
-      <button role="radio" aria-checked={mode === 'walk'} className={mode === 'walk' ? 'on' : ''} onClick={() => pick('walk')}>
-        <Icon.walk size={16} />
-        <span>Walk</span>
-      </button>
-      <button role="radio" aria-checked={mode === 'paint'} className={mode === 'paint' ? 'on' : ''} onClick={() => pick('paint')}>
-        <Icon.brush size={16} />
-        <span>Paint</span>
-      </button>
+      {opts.map((o) => (
+        <button key={o.id} role="radio" aria-checked={mode === o.id} className={mode === o.id ? 'on' : ''} onClick={() => pick(o.id)}>
+          {o.icon}
+          <span>{o.label}</span>
+        </button>
+      ))}
     </div>
   );
 }

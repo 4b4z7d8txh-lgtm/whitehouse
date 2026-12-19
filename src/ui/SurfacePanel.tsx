@@ -54,6 +54,7 @@ export function SurfacePanel() {
   const set = useAtelier((s) => s.set);
   const surface = selected ? surfaces.get(selected) : null;
   const open = !!surface && tool === 'surface';
+  const isFloor = !!surface && surface.id.endsWith('-floor');
 
   return (
     <aside className={`inspector surface-panel glass ${open ? 'open' : ''}`} aria-hidden={!open}>
@@ -69,10 +70,10 @@ export function SurfacePanel() {
             </button>
           </header>
           <p className="inspector-note">
-            Tap a {surface.id === 'floor' ? 'floor or a ' : ''}colour and the whole {surface.label.toLowerCase()} changes at once.
+            Tap a {isFloor ? 'floor or a ' : ''}colour and the whole {surface.label.toLowerCase()} changes at once.
           </p>
 
-          {surface.id === 'floor' && (
+          {isFloor && (
             <div className="field">
               <span className="eyebrow">Flooring</span>
               <div className="sp-floors">

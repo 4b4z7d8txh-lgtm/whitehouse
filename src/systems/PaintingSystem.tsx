@@ -18,8 +18,10 @@ import {
   type PaintTool,
   type Surface,
 } from '../lib/paint';
+import { CATALOGUE } from '../scene/Catalogue';
 import { getState, PAINT_TOOLS, STROKE_TOOLS } from '../store/useAtelierStore';
 import { aim } from './Interaction';
+import { updateObject } from './PlacementSystem';
 
 const LABELS: Record<string, string> = {
   brush: 'Brush stroke',
@@ -46,9 +48,23 @@ export function PaintingSystem() {
       r.surface = null;
     }
 
-    if (!PAINT_TOOLS.includes(s.tool) || s.carryingId) {
+    if (s.mode !== 'paint' || !PAINT_TOOLS.includes(s.tool) || s.carryingId) {
       flushGpu();
       return;
+    }
+
+    // whole-surface tools recolour furniture in one tap
+    if (input.pressed && !input.claimed && aim.placedId && (s.tool === 'surface' || s.tool === 'bucket' || s.tool === 'material')) {
+      input.claimed = true;
+      const o = s.objects.find((x) => x.id === aim.placedId);
+      const item = o ? CATALOGUE[o.kind] : null;
+      if (o && item?.tint) {
+        updateObject(o.id, { color: s.color }, true, 'Recolour');
+        audio.tick('fill');
+        s.notify(`${item.name} · ${swatchName(s.color)}`);
+      } else if (item) {
+        s.notify(`${item.name} can't be recoloured — try Furnish to change its style`);
+      }
     }
 
     const target = aim.surfaceId ? surfaces.get(aim.surfaceId) ?? null : null;

@@ -19,7 +19,7 @@ import {
 import { LITE } from './device';
 import { finishParams, type FinishKind, type TextureKind } from './palette';
 
-export const PPM = LITE ? 104 : 180; // texels per metre (lighter on phones)
+export const PPM = LITE ? 56 : 96; // texels per metre (lighter on phones; a whole house of surfaces)
 const MAX_PX = 2048;
 
 export type BaseKind = TextureKind | 'rug';

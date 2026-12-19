@@ -23,12 +23,12 @@ export function TitleScreen({ restored }: { restored: boolean }) {
     <div className={`title ${phase !== 'title' ? 'out' : ''}`}>
       <div className="title-inner">
         <h1>Atelier</h1>
-        <p className="title-sub">Step inside.</p>
+        <p className="title-sub">Step inside your house.</p>
         <button className="enter-btn" onClick={enter} disabled={!ready || !restored}>
-          {ready && restored ? 'Enter Studio' : 'Preparing the room…'}
+          {ready && restored ? 'Enter the House' : 'Preparing the house…'}
         </button>
       </div>
-      <p className="title-foot">An interior painting & decorating studio · Everything stays on this device</p>
+      <p className="title-foot">Paint, furnish and walk through a whole house · Everything stays on this device</p>
     </div>
   );
 }
@@ -52,13 +52,13 @@ export function Hud() {
   const showResume = !aiming && !dockOpen && !modal && onboarding >= 3 && !selected;
   return (
     <>
-      {aiming && !lockUnavailable && mode === 'paint' && (
+      {aiming && !lockUnavailable && mode !== 'walk' && (
         <div className={`crosshair ${label ? 'on' : ''}`}>
           <i />
         </div>
       )}
-      <div className={`hover-label ${label && aiming && !surfaceOpen ? 'on' : ''}`}>{label ?? ''}</div>
-      {carrying && aiming && <div className="carry-hint">Click to set down · R to turn · Esc to cancel</div>}
+      <div className={`hover-label ${label && aiming && !surfaceOpen && !dockOpen && !(touch && selected && !carrying) ? 'on' : ''}`}>{label ?? ''}</div>
+      {carrying && aiming && <div className="carry-hint">{touch ? 'Tap where it should go' : 'Click to set down · R to turn · Esc to cancel'}</div>}
       {showResume && (
         <div className="resume">
           <span>Click the room to look around</span>
@@ -74,7 +74,7 @@ export function Hud() {
           </span>
           <span>{lockUnavailable ? 'Right-drag to look' : 'Mouse to look'}</span>
           <span>
-            <kbd>Space</kbd> walk / paint
+            <kbd>Space</kbd> walk / paint · <kbd>E</kbd> furnish
           </span>
           <span>
             <kbd>Tab</kbd> tools
@@ -144,7 +144,7 @@ export function Gallery() {
     await refresh();
     setBusy(null);
     audio.tick('select');
-    notify('Room saved to the gallery');
+    notify('Saved to the gallery');
   };
   const open = async (i: number) => {
     setBusy(i);
@@ -165,13 +165,13 @@ export function Gallery() {
         <header>
           <div>
             <p className="eyebrow">Gallery</p>
-            <h2>Saved rooms</h2>
+            <h2>Saved versions</h2>
           </div>
           <button className="icon-btn" onClick={() => set({ modal: null })} aria-label="Close">
             <Icon.close />
           </button>
         </header>
-        <p className="modal-note">Keep up to six versions of your room. Each one remembers every brushstroke, object and the light.</p>
+        <p className="modal-note">Keep up to six versions of your house. Each one remembers every brushstroke, every piece of furniture and the light.</p>
         <div className="slots">
           {snaps.map((s, i) => (
             <div className={`slot ${s ? 'filled' : ''} ${busy === i ? 'busy' : ''}`} key={i}>
@@ -197,7 +197,7 @@ export function Gallery() {
               ) : (
                 <button className="slot-empty" onClick={() => void save(i)}>
                   <Icon.plus size={18} />
-                  <span>Save this room</span>
+                  <span>Save this version</span>
                   <em>Slot {i + 1}</em>
                 </button>
               )}
@@ -216,9 +216,9 @@ export function ResetDialog() {
   if (modal !== 'reset') return null;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && set({ modal: null })}>
-      <div className="modal glass confirm" role="alertdialog" aria-label="Reset room">
-        <h2>Reset this room?</h2>
-        <p>All paint and placed objects will be cleared and the room returns to fresh plaster. Rooms saved in your gallery are kept.</p>
+      <div className="modal glass confirm" role="alertdialog" aria-label="Reset the house">
+        <h2>Reset the house?</h2>
+        <p>All paint is cleared and every room goes back to its original furniture. Versions saved in your gallery are kept.</p>
         <div className="onb-actions">
           <button className="text-btn" onClick={() => set({ modal: null })}>
             Cancel
@@ -228,10 +228,10 @@ export function ResetDialog() {
             onClick={async () => {
               await resetRoom();
               set({ modal: null });
-              notify('The room has been reset');
+              notify('The house has been reset');
             }}
           >
-            Reset room
+            Reset the house
           </button>
         </div>
       </div>

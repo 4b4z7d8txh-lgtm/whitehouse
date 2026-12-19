@@ -1,5 +1,5 @@
 import { audio } from '../lib/audio';
-import { CATALOGUE } from '../scene/Decor';
+import { CATALOGUE, FURNITURE_COLOURS } from '../scene/Catalogue';
 import { duplicateObject, removeObject, rotateObject, updateObject } from '../systems/PlacementSystem';
 import { useAtelier } from '../store/useAtelierStore';
 import { Icon } from './Icons';
@@ -13,7 +13,9 @@ export function ObjectInspector() {
   const carrying = useAtelier((s) => s.carryingId);
   const locked = useAtelier((s) => s.locked);
   const set = useAtelier((s) => s.set);
-  const open = !!selectedId && !!obj;
+  const furnish = useAtelier((s) => s.mode === 'furnish');
+  const touch = useAtelier((s) => s.touch);
+  const open = !!selectedId && !!obj && furnish;
   const item = obj ? CATALOGUE[obj.kind] : null;
 
   return (
@@ -30,10 +32,87 @@ export function ObjectInspector() {
             </button>
           </header>
           <p className="inspector-note">
-            {carrying ? 'Aim where it should go and click to set it down.' : locked ? 'Press Esc to free the cursor and adjust.' : item.hint}
+            {carrying
+              ? touch
+                ? 'Tap where it should go.'
+                : 'Aim where it should go and click to set it down.'
+              : locked
+                ? 'Press Esc to free the cursor and adjust.'
+                : item.hint}
           </p>
 
-          <div className="field">
+          <div className="inspector-actions top">
+            <button
+              className="primary-btn"
+              onClick={() => {
+                set({ carryingId: obj.id, placeRotation: 0, tool: 'move' });
+                if (!touch) {
+                  const c = document.querySelector('canvas');
+                  try {
+                    (c?.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
+                  } catch {
+                    /* ignore */
+                  }
+                }
+                audio.tick('select');
+              }}
+            >
+              <Icon.hand size={16} /> Move
+            </button>
+            <button
+              className="ghost-btn danger"
+              onClick={() => {
+                removeObject(obj.id);
+                audio.tick('soft');
+              }}
+            >
+              <Icon.trash size={16} /> Remove
+            </button>
+          </div>
+
+          {item.variants.length > 1 && (
+            <div className="field">
+              <span className="eyebrow">Style</span>
+              <div className="sp-chips">
+                {item.variants.map((name, i) => (
+                  <button key={name} className={`chip ${obj.variant === i ? 'on' : ''}`} onClick={() => updateObject(obj.id, { variant: i }, true, 'Restyle')}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {item.tint && (
+            <div className="field">
+              <span className="eyebrow">Colour</span>
+              <div className="sp-palette">
+                {FURNITURE_COLOURS.map((hex) => (
+                  <button
+                    key={hex}
+                    className={`swatch ${(obj.color ?? item.tint) === hex ? 'on' : ''}`}
+                    style={{ background: hex }}
+                    aria-label={hex}
+                    onClick={() => {
+                      updateObject(obj.id, { color: hex }, true, 'Recolour');
+                      audio.tick('ui');
+                    }}
+                  />
+                ))}
+                <label className="swatch custom sp-custom" style={{ background: obj.color ?? item.tint }} aria-label="Custom colour">
+                  <Icon.pipette size={13} />
+                  <input
+                    type="color"
+                    value={obj.color ?? item.tint}
+                    onChange={(e) => updateObject(obj.id, { color: e.target.value }, false)}
+                    onBlur={(e) => updateObject(obj.id, { color: e.target.value }, true, 'Recolour')}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          <div className="field wide-only">
             <span className="eyebrow">Adjust with</span>
             <div className="segmented">
               {(['translate', 'rotate', 'scale'] as const).map((m) => (
@@ -57,6 +136,11 @@ export function ObjectInspector() {
                   <Icon.rotateR size={16} /> 15°
                 </button>
               </Tip>
+              <Tip text="Turn a quarter">
+                <button className="ghost-btn" onClick={() => rotateObject(obj.id, -1, 90)}>
+                  <Icon.rotateR size={16} /> 90°
+                </button>
+              </Tip>
             </div>
           </div>
 
@@ -76,50 +160,9 @@ export function ObjectInspector() {
             />
           </div>
 
-          {item.variants > 1 && (
-            <div className="field">
-              <span className="eyebrow">Variation</span>
-              <div className="row variants">
-                {Array.from({ length: item.variants }).map((_, i) => (
-                  <button
-                    key={i}
-                    className={`variant ${obj.variant === i ? 'on' : ''}`}
-                    onClick={() => updateObject(obj.id, { variant: i }, true, 'Restyle')}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="inspector-actions">
-            <button
-              className="ghost-btn"
-              onClick={() => {
-                set({ carryingId: obj.id, placeRotation: 0, tool: 'move' });
-                const c = document.querySelector('canvas');
-                try {
-                  (c?.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
-                } catch {
-                  /* ignore */
-                }
-                audio.tick('select');
-              }}
-            >
-              <Icon.hand size={16} /> Pick up
-            </button>
             <button className="ghost-btn" onClick={() => duplicateObject(obj.id)}>
               <Icon.copy size={16} /> Duplicate
-            </button>
-            <button
-              className="ghost-btn danger"
-              onClick={() => {
-                removeObject(obj.id);
-                audio.tick('soft');
-              }}
-            >
-              <Icon.trash size={16} /> Remove
             </button>
           </div>
         </>

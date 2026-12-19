@@ -5,12 +5,13 @@ import { input, rig } from './controls/input';
 import { LITE } from './lib/device';
 import { history } from './lib/history';
 import { surfaces } from './lib/paint';
-import { START } from './scene/layout';
+import { EYE, START } from './scene/plan';
 import { Scene } from './scene/Scene';
 import { aim } from './systems/Interaction';
 import { restore, saveNow, startAutosave } from './systems/persistence';
 import { useAtelier } from './store/useAtelierStore';
 import { ObjectInspector } from './ui/ObjectInspector';
+import { RoomFinder } from './ui/RoomFinder';
 import { Onboarding } from './ui/Onboarding';
 import { FocusHint, Gallery, Hud, ResetDialog, TitleScreen, Toast } from './ui/Overlays';
 import { SurfacePanel } from './ui/SurfacePanel';
@@ -86,7 +87,7 @@ export default function App() {
         shadows={{ type: THREE.PCFShadowMap }}
         dpr={DPR}
         frameloop={hidden ? 'never' : 'always'}
-        camera={{ fov: 62, near: 0.05, far: 140, position: START.toArray() }}
+        camera={{ fov: 62, near: 0.05, far: 140, position: [START.x, START.y + EYE, START.z] }}
         gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
       >
         <Suspense fallback={null}>
@@ -102,6 +103,7 @@ export default function App() {
             <ObjectInspector />
             <SurfacePanel />
             <Hud />
+            <RoomFinder />
             <Onboarding />
             <Gallery />
             <ResetDialog />
