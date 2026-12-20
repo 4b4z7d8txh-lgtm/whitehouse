@@ -130,11 +130,21 @@ export function startAutosave() {
   };
 }
 
-export async function resetRoom() {
+/**
+ * - 'all':   back to how the house first looked, paint and furniture alike.
+ * - 'empty': fresh paint and floors, and no furniture at all.
+ * - 'paint': fresh paint and floors everywhere; the furniture stays as it is.
+ */
+export type ResetKind = 'all' | 'empty' | 'paint';
+
+export async function resetRoom(kind: ResetKind = 'all') {
   await clearRoom();
   history.clear();
   const s = getState();
-  s.set({ objects: defaultObjects(), selectedId: null, carryingId: null, timeOfDay: 0.5, roomName: 'Our House' });
+  const tidy = { selectedId: null, carryingId: null, selectedSurface: null };
+  if (kind === 'all') s.set({ ...tidy, objects: defaultObjects(), timeOfDay: 0.5, roomName: 'Our House' });
+  else if (kind === 'empty') s.set({ ...tidy, objects: [] });
+  else s.set(tidy);
   dirty = true;
   await saveNow();
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { audio } from '../lib/audio';
 import { deleteSnapshot, listSnapshots, SNAPSHOT_SLOTS, type Snapshot } from '../lib/storage';
-import { openSnapshot, resetRoom, storeSnapshot } from '../systems/persistence';
+import { openSnapshot, resetRoom, storeSnapshot, type ResetKind } from '../systems/persistence';
 import { useAtelier } from '../store/useAtelierStore';
 import { captureThumb } from './actions';
 import { Icon } from './Icons';
@@ -209,29 +209,82 @@ export function Gallery() {
   );
 }
 
+const RESETS: { id: ResetKind; title: string; text: string; done: string }[] = [
+  {
+    id: 'all',
+    title: 'Start from the beginning',
+    text: 'Every wall, floor and ceiling goes back to its original finish, and every room gets its original furniture back.',
+    done: 'The house is back to how it started',
+  },
+  {
+    id: 'empty',
+    title: 'Start with no furniture',
+    text: 'Fresh paint and original floors everywhere, and every room emptied of furniture, ready to furnish your way.',
+    done: 'The house is freshly painted and empty',
+  },
+  {
+    id: 'paint',
+    title: 'Reset paint and floors only',
+    text: 'Every wall, ceiling, floor, door and frame in the whole house goes back to its original finish. Your furniture stays where it is.',
+    done: 'Paint and floors are back to the original',
+  },
+];
+
 export function ResetDialog() {
   const modal = useAtelier((s) => s.modal);
   const set = useAtelier((s) => s.set);
   const notify = useAtelier((s) => s.notify);
+  const [kind, setKind] = useState<ResetKind>('all');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (modal === 'reset') setKind('all');
+  }, [modal]);
   if (modal !== 'reset') return null;
+  const choice = RESETS.find((r) => r.id === kind)!;
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && set({ modal: null })}>
-      <div className="modal glass confirm" role="alertdialog" aria-label="Reset the house">
-        <h2>Reset the house?</h2>
-        <p>All paint is cleared and every room goes back to its original furniture. Versions saved in your gallery are kept.</p>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && set({ modal: null })}>
+      <div className="modal glass confirm reset" role="alertdialog" aria-label="Reset the house">
+        <h2>Reset the house</h2>
+        <div className="reset-options" role="radiogroup" aria-label="What to reset">
+          {RESETS.map((r) => (
+            <button
+              key={r.id}
+              role="radio"
+              aria-checked={kind === r.id}
+              className={`reset-option ${kind === r.id ? 'on' : ''}`}
+              onClick={() => {
+                setKind(r.id);
+                audio.tick('ui');
+              }}
+            >
+              <i aria-hidden />
+              <span>
+                <strong>{r.title}</strong>
+                <em>{r.text}</em>
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="reset-note">This can't be undone. Versions saved in your gallery are kept.</p>
         <div className="onb-actions">
-          <button className="text-btn" onClick={() => set({ modal: null })}>
+          <button className="text-btn" disabled={busy} onClick={() => set({ modal: null })}>
             Cancel
           </button>
           <button
             className="primary-btn danger"
+            disabled={busy}
             onClick={async () => {
-              await resetRoom();
-              set({ modal: null });
-              notify('The house has been reset');
+              setBusy(true);
+              try {
+                await resetRoom(kind);
+                notify(choice.done);
+              } finally {
+                setBusy(false);
+                set({ modal: null });
+              }
             }}
           >
-            Reset the house
+            {busy ? 'Resetting…' : 'Reset'}
           </button>
         </div>
       </div>

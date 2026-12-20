@@ -184,7 +184,7 @@ function Menu() {
               setOpen(false);
             }}
           >
-            Reset the house…
+            Reset…
           </button>
         </div>
       ,
