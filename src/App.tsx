@@ -111,6 +111,8 @@ export default function App() {
         )}
         <Toast />
       </div>
+      {/* a solid band under the status bar: iOS 26 blurs the top of the screen unless a fixed, solid bar sits there */}
+      <div className="status-veil" aria-hidden />
       <FocusHint />
       <TitleScreen restored={restored} />
     </div>

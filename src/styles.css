@@ -2152,3 +2152,16 @@ input[type='range']:active::-webkit-slider-thumb {
     padding: 0 12px;
   }
 }
+
+/* Solid band behind the iPhone / iPad status bar. Safari on iOS 26 takes the
+   colour of a fixed, solid bar at the top edge instead of blurring the page there. */
+.status-veil {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-t);
+  background: #d9d3c9;
+  z-index: 60;
+  pointer-events: none;
+}
