@@ -46,7 +46,7 @@ function Effects() {
       <Bloom mipmapBlur intensity={0.28} luminanceThreshold={1.0} luminanceSmoothing={0.35} radius={0.7} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <Vignette offset={0.32} darkness={0.38} />
-      <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.12} />
+      <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.05} />
     </EffectComposer>
   );
 }

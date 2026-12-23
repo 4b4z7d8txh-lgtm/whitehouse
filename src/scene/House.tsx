@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { assets } from '../lib/assets';
 import { daylight } from '../lib/daylight';
 import { faceGeometry, type Part } from '../lib/geometry';
 import { bumpForTexture } from '../lib/paint';
@@ -446,6 +447,61 @@ void main() {
 
 const SHELL_H = 2 * LEVEL_H + 0.06;
 
+/** The lawn, tiled every 2 m; plain green when the picture is missing. */
+function lawn() {
+  if (!assets.lawn) return new THREE.MeshStandardMaterial({ color: '#8f9e78', roughness: 1 });
+  assets.lawn.repeat.set(90, 90);
+  return new THREE.MeshStandardMaterial({ map: assets.lawn, color: new THREE.Color(2.1, 2.0, 1.7), roughness: 1, envMapIntensity: 0.4 });
+}
+
+const HEDGE = { half: 13.5, h: 2.1 };
+
+/** Clipped hedges round the garden, and trees beyond them on every side. */
+function Garden() {
+  const { hedge, trees, wood } = useMemo(() => {
+    const cut = (map: THREE.Texture, alphaTest: number) =>
+      new THREE.MeshBasicMaterial({ map, transparent: alphaTest === 0, alphaTest, depthWrite: alphaTest > 0, side: THREE.DoubleSide });
+    assets.hedge!.repeat.set(4.5, 1);
+    assets.hedge!.wrapT = assets.trees!.wrapT = THREE.ClampToEdgeWrapping;
+    const far = assets.hedge!.clone();
+    far.repeat.set(26, 1);
+    return { hedge: cut(assets.hedge!, 0.5), trees: cut(assets.trees!, 0), wood: cut(far, 0.5) };
+  }, []);
+  useFrame(() => {
+    const k = daylight.outside;
+    hedge.color.copy(daylight.foliage).multiplyScalar(k * 1.7);
+    // paler with distance
+    wood.color.copy(daylight.foliage).lerp(daylight.skyBottom, 0.12).multiplyScalar(k * 1.5);
+    trees.color.copy(daylight.foliage).multiplyScalar(k * 1.9);
+  });
+  const none = () => null;
+  // the tree picture spans 5 degrees below the horizon to 40 above it
+  const R = 34;
+  const lo = -Math.tan(THREE.MathUtils.degToRad(5)) * R;
+  const hi = Math.tan(THREE.MathUtils.degToRad(40)) * R;
+  const ring = useMemo(() => {
+    const g = new THREE.CylinderGeometry(R, R, hi - lo, 96, 24, true);
+    // rows of the picture are evenly spaced in angle, not in height
+    const p = g.attributes.position;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setY(i, (THREE.MathUtils.radToDeg(Math.atan((p.getY(i) + (hi + lo) / 2) / R)) + 5) / 45);
+    return g;
+  }, [hi, lo]);
+  return (
+    <>
+      <mesh geometry={ring} position={[0, 1.6 + (hi + lo) / 2, 0]} material={trees} raycast={none} renderOrder={-1} />
+      <mesh position={[0, 0.9, 0]} material={wood} raycast={none} renderOrder={-2}>
+        <cylinderGeometry args={[42, 42, 3.4, 64, 1, true]} />
+      </mesh>
+      {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => (
+        <mesh key={a} position={[-Math.sin(a) * HEDGE.half, HEDGE.h / 2 - 0.12, -Math.cos(a) * HEDGE.half]} rotation={[0, a, 0]} material={hedge} raycast={none}>
+          <planeGeometry args={[HEDGE.half * 2, HEDGE.h]} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
 function Exterior() {
   const { sky, far, near, ground, render, roof, path } = useMemo(() => {
     const mk = (kind: 'far' | 'near') => {
@@ -463,7 +519,7 @@ function Exterior() {
       }),
       far: mk('far'),
       near: mk('near'),
-      ground: new THREE.MeshStandardMaterial({ color: '#8f9e78', roughness: 1 }),
+      ground: lawn(),
       render: new THREE.MeshStandardMaterial({ color: '#ece6da', roughness: 0.95 }),
       roof: new THREE.MeshStandardMaterial({ color: '#5f5c59', roughness: 0.85 }),
       path: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.9 }),
@@ -506,6 +562,10 @@ function Exterior() {
       <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} material={ground} raycast={none} receiveShadow>
         <circleGeometry args={[90, 48]} />
       </mesh>
+      {assets.trees && assets.hedge ? (
+        <Garden />
+      ) : (
+        <>
       {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => (
         <mesh key={a} position={[-Math.sin(a) * 36, 2.5, -Math.cos(a) * 36]} rotation={[0, a, 0]} material={far} raycast={none} renderOrder={-1}>
           <planeGeometry args={[80, 30]} />
@@ -514,6 +574,8 @@ function Exterior() {
       <mesh position={[0, 2.0, -14]} material={near} raycast={none}>
         <planeGeometry args={[26, 9]} />
       </mesh>
+        </>
+      )}
       {shell.map((s, i) => (
         <mesh key={i} geometry={s.geo} position={s.pos} rotation={[0, s.ry, 0]} material={render} castShadow receiveShadow raycast={none} />
       ))}

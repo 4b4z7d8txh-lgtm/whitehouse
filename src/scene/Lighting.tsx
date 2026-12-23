@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
+import { assets } from '../lib/assets';
 import { LITE } from '../lib/device';
 import { daylight, daylightState, sampleDaylight } from '../lib/daylight';
 import { registry } from '../systems/registry';
@@ -9,6 +10,9 @@ import { getState, useAtelier } from '../store/useAtelierStore';
 
 const SHADOW_SIZE = LITE ? 1024 : 2048;
 const POOL = 4;
+/** Brings the captured room's reflections to the same level as the drawn ones. */
+const ROOM_ENV = 1.1;
+const BOUNCE = new THREE.Color('#fff6ea');
 
 /** Placed lamps register their bulb positions here every frame. */
 export const lampBulbs: THREE.Vector3[] = [];
@@ -74,8 +78,13 @@ export function Lighting() {
     hemi.current.color.copy(daylight.hemiSky);
     hemi.current.groundColor.copy(daylight.hemiGround);
     // indoors, most light arrives bounced: lift the sky fill to make up for it
-    hemi.current.intensity = daylight.hemi * 1.9;
-    scene.environmentIntensity = daylight.env * 1.15;
+    hemi.current.intensity = daylight.hemi * (assets.light ? 3.7 : 1.9);
+    // pale walls and floors send a good deal of light back up to the ceiling
+    if (assets.light) {
+      hemi.current.groundColor.lerp(BOUNCE, 0.45 * (1 - daylight.lamps * 0.7));
+      hemi.current.color.lerp(BOUNCE, 0.5 * (1 - daylight.lamps));
+    }
+    scene.environmentIntensity = daylight.env * (assets.room ? ROOM_ENV : 1.15);
 
     const lampLevel = daylight.lamps;
     for (const m of lampShades) m.emissiveIntensity = 0.03 + lampLevel * 0.55;
@@ -117,6 +126,14 @@ export function Lighting() {
           intensity={0}
         />
       ))}
+      {assets.room ? <Environment map={assets.room} /> : <DrawnRoom />}
+    </>
+  );
+}
+
+/** A simple stand-in for the room, reflected when the captured one is missing. */
+function DrawnRoom() {
+  return (
       <Environment resolution={LITE ? 64 : 128} frames={1}>
         <color attach="background" args={['#bdb5aa']} />
         <Lightformer form="rect" intensity={6} color="#f4f1ea" position={[0, 1.8, -6]} scale={[5, 3, 1]} />
@@ -125,6 +142,5 @@ export function Lighting() {
         <Lightformer form="rect" intensity={0.9} color="#efe9df" position={[6, 1.5, 0]} rotation={[0, -Math.PI / 2, 0]} scale={[8, 3, 1]} />
         <Lightformer form="rect" intensity={0.9} color="#efe9df" position={[-6, 1.5, 0]} rotation={[0, Math.PI / 2, 0]} scale={[8, 3, 1]} />
       </Environment>
-    </>
   );
 }

@@ -1,11 +1,17 @@
 /**
  * Everything that can be placed in the house: furniture, fittings and decor.
- * Each model is built from simple shapes and procedural materials, origin on
- * the floor at the middle of its footprint with its front facing +z. Wall
- * pieces start at the wall and stand out along +z; ceiling pieces hang down.
+ * Origin on the floor at the middle of the footprint with the front facing +z.
+ * Wall pieces start at the wall and stand out along +z; ceiling pieces hang
+ * down. Upholstery, beds, curtains, plants and bathroom ware are modelled
+ * pieces loaded from lib/assets; everything else is built from shapes here.
  */
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { assets, type ModelPart } from '../lib/assets';
+import { LITE } from '../lib/device';
 import { roundedBox } from '../lib/geometry';
 import { ctx2d, drawRug, fillPattern, makeArtwork, makeCanvas, rng, shade } from '../lib/textures';
 import type { ObjectKind } from '../store/useAtelierStore';
@@ -137,28 +143,47 @@ function mat<T extends THREE.Material>(key: string, make: () => T): T {
   return m;
 }
 
-function canvasTex(c: HTMLCanvasElement, repeat = 1) {
+/** `repeat` is how many times the image tiles per unit of UV. */
+function canvasTex(c: HTMLCanvasElement, repeat = 0) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  if (repeat !== 1) {
+  if (repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat, repeat);
   }
   return t;
 }
 
-const wood = (color: string) =>
-  mat(`wood${color}`, () => {
+/** A neutral photographic texture at its real size (metres per tile). */
+function real(src: THREE.Texture, w: number, h: number) {
+  const t = src.clone();
+  t.repeat.set(1 / w, 1 / h);
+  return t;
+}
+/** Tint for a neutral texture, making up for the texture's own average darkness. */
+const over = (color: string, average: number) => new THREE.Color(color).multiplyScalar(1 / average);
+
+// `ao`: the geometry carries soft contact shading in its vertex colours
+const wood = (color: string, ao = false) =>
+  mat(`wood${color}${ao}`, () => {
+    if (assets.wood) {
+      const map = real(assets.wood, 1, 2);
+      return new THREE.MeshStandardMaterial({ map, color: over(color, 0.64), bumpMap: map, bumpScale: 0.5, roughness: 0.5, vertexColors: ao });
+    }
     const c = makeCanvas(256, 256);
     fillPattern(ctx2d(c), 'oak', color, 256, 0, 0, 256, 256);
-    return new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.5 });
+    return new THREE.MeshStandardMaterial({ map: canvasTex(c, 1), roughness: 0.5, vertexColors: ao });
   });
-const fabric = (color: string, side: THREE.Side = THREE.FrontSide) =>
-  mat(`linen${color}${side}`, () => {
+const fabric = (color: string, side: THREE.Side = THREE.FrontSide, ao = false) =>
+  mat(`linen${color}${side}${ao}`, () => {
+    if (assets.fabric) {
+      const map = real(assets.fabric, 0.2, 0.2);
+      return new THREE.MeshStandardMaterial({ map, color: over(color, 0.59), bumpMap: map, bumpScale: 0.8, roughness: 0.95, side, vertexColors: ao });
+    }
     const c = makeCanvas(128, 128);
     fillPattern(ctx2d(c), 'linen', color, 400, 0, 0, 128, 128);
-    return new THREE.MeshStandardMaterial({ map: canvasTex(c, 3), roughness: 0.95, side });
+    return new THREE.MeshStandardMaterial({ map: canvasTex(c, 3), roughness: 0.95, side, vertexColors: ao });
   });
 const paint = (color: string, rough = 0.45) => mat(`paint${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough }));
 const ceramic = (color: string, rough = 0.25) =>
@@ -170,7 +195,7 @@ const steel = () => mat('steel', () => new THREE.MeshStandardMaterial({ color: '
 const black = () => mat('black', () => new THREE.MeshStandardMaterial({ color: '#2b2926', roughness: 0.5, metalness: 0.4 }));
 const darkGlass = () => mat('darkglass', () => new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.08, metalness: 0.3 }));
 const screen = () => mat('screen', () => new THREE.MeshStandardMaterial({ color: '#0d0f12', roughness: 0.05, metalness: 0.2, emissive: new THREE.Color('#1b2430'), emissiveIntensity: 0.4 }));
-const stone = () => mat('quartz', () => new THREE.MeshStandardMaterial({ color: '#e9e6e0', roughness: 0.25 }));
+const stone = () => mat('quartz', () => new THREE.MeshStandardMaterial({ color: '#e9e6e0', roughness: 0.25, map: assets.stone && real(assets.stone, 1.6, 1.6) }));
 const glass = () =>
   mat('glass', () => new THREE.MeshPhysicalMaterial({ color: '#eef4f4', transparent: true, opacity: 0.18, roughness: 0.05, depthWrite: false }));
 const white = () => paint('#f4f3ef', 0.4);
@@ -186,7 +211,7 @@ const travertine = () =>
   mat('trav', () => {
     const c = makeCanvas(256, 256);
     fillPattern(ctx2d(c), 'travertine', '#d9ccb6', 220, 0, 0, 256, 256);
-    return new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.55 });
+    return new THREE.MeshStandardMaterial({ map: canvasTex(c, 220 / 256), roughness: 0.55 });
   });
 const mirrorMat = () =>
   mat('mirror', () => new THREE.MeshStandardMaterial({ color: '#e9eef0', metalness: 1, roughness: 0.03, envMapIntensity: 1.3 }));
@@ -210,11 +235,42 @@ function geo(key: string, make: () => THREE.BufferGeometry) {
 
 // ---------------------------------------------------------------- shape helpers
 
+/** A box with slightly softened edges and UVs in metres, wood grain along its length. */
+function boxGeometry([w, h, d]: V3) {
+  return geo(`box${w},${h},${d}`, () => {
+    const thin = Math.min(w, h, d);
+    const g = thin > 0.011 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(0.004, thin * 0.3)) : new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    const pos = g.attributes.position;
+    const uv = g.attributes.uv;
+    const size = [w, h, d];
+    const long = size.indexOf(Math.max(w, h, d));
+    const shift = (w * 7.3 + h * 3.1 + d * 5.7) % 1;
+    const side = pos.count / 6;
+    for (let i = 0; i < pos.count; i++) {
+      const axis = Math.floor(Math.floor(i / side) / 2);
+      const [a, b] = [0, 1, 2].filter((k) => k !== axis);
+      const v = a === long ? a : b;
+      uv.setXY(i, pos.getComponent(i, v === a ? b : a) + shift, pos.getComponent(i, v) + shift * 2);
+    }
+    return g;
+  });
+}
+
 function B({ s, p, m, r }: { s: V3; p: V3; m: THREE.Material; r?: V3 }) {
+  return <mesh geometry={boxGeometry(s)} position={p} rotation={r} material={m} castShadow receiveShadow />;
+}
+
+/** A framed cupboard door or drawer front, with a recessed centre panel. */
+function Front({ s: [w, h, d], p: [x, y, z], m }: { s: V3; p: V3; m: THREE.Material }) {
+  const f = 0.055;
   return (
-    <mesh position={p} rotation={r} material={m} castShadow receiveShadow>
-      <boxGeometry args={s} />
-    </mesh>
+    <>
+      <B s={[f, h, d]} p={[x - w / 2 + f / 2, y, z]} m={m} />
+      <B s={[f, h, d]} p={[x + w / 2 - f / 2, y, z]} m={m} />
+      <B s={[w - f * 2, f, d]} p={[x, y + h / 2 - f / 2, z]} m={m} />
+      <B s={[w - f * 2, f, d]} p={[x, y - h / 2 + f / 2, z]} m={m} />
+      <B s={[w - f * 2 + 0.006, h - f * 2 + 0.006, d * 0.4]} p={[x, y, z]} m={m} />
+    </>
   );
 }
 function RB({ s, p, m, rad = 0.04, r }: { s: V3; p: V3; m: THREE.Material; rad?: number; r?: V3 }) {
@@ -222,11 +278,18 @@ function RB({ s, p, m, rad = 0.04, r }: { s: V3; p: V3; m: THREE.Material; rad?:
   return <mesh geometry={g} position={p} rotation={r} material={m} castShadow receiveShadow />;
 }
 function Cy({ r, r2, h, p, m, seg = 24, rot }: { r: number; r2?: number; h: number; p: V3; m: THREE.Material; seg?: number; rot?: V3 }) {
-  return (
-    <mesh position={p} rotation={rot} material={m} castShadow receiveShadow>
-      <cylinderGeometry args={[r, r2 ?? r, h, seg]} />
-    </mesh>
-  );
+  const b = r2 ?? r;
+  const g = geo(`cyl${r},${b},${h},${seg}`, () => {
+    const c = new THREE.CylinderGeometry(r, b, h, seg);
+    const uv = c.attributes.uv;
+    const ny = c.attributes.normal;
+    for (let i = 0; i < uv.count; i++) {
+      const cap = Math.abs(ny.getY(i)) > 0.99;
+      uv.setXY(i, uv.getX(i) * (cap ? 2 * r : Math.PI * 2 * r), uv.getY(i) * (cap ? 2 * r : h));
+    }
+    return c;
+  });
+  return <mesh geometry={g} position={p} rotation={rot} material={m} castShadow receiveShadow />;
 }
 const legs4 = (w: number, d: number, h: number, m: THREE.Material, inset = 0.05, t = 0.04) =>
   [
@@ -515,7 +578,7 @@ function BaseUnit({ v, c }: P) {
   } else {
     front = (
       <>
-        <B s={[0.594, 0.76, 0.02]} p={[0, 0.49, 0.28]} m={m} />
+        <Front s={[0.594, 0.76, 0.02]} p={[0, 0.49, 0.28]} m={m} />
         {v === 2 ? handle(0, 0.82) : handle(0.22, 0.75, true)}
       </>
     );
@@ -534,8 +597,8 @@ function SinkUnit({ v, c }: P) {
         top={false}
         front={
           <>
-            <B s={[0.394, 0.76, 0.02]} p={[-0.2, 0.49, 0.28]} m={m} />
-            <B s={[0.394, 0.76, 0.02]} p={[0.2, 0.49, 0.28]} m={m} />
+            <Front s={[0.394, 0.76, 0.02]} p={[-0.2, 0.49, 0.28]} m={m} />
+            <Front s={[0.394, 0.76, 0.02]} p={[0.2, 0.49, 0.28]} m={m} />
             {handle(-0.03, 0.75, true)}
             {handle(0.03, 0.75, true)}
           </>
@@ -632,8 +695,8 @@ function TallUnit({ c }: P) {
     <group>
       <B s={[0.596, 2.0, 0.58]} p={[0, 1.1, -0.02]} m={m} />
       <B s={[0.56, 0.1, 0.5]} p={[0, 0.05, -0.04]} m={black()} />
-      <B s={[0.594, 1.28, 0.02]} p={[0, 0.74, 0.28]} m={m} />
-      <B s={[0.594, 0.7, 0.02]} p={[0, 1.74, 0.28]} m={m} />
+      <Front s={[0.594, 1.28, 0.02]} p={[0, 0.74, 0.28]} m={m} />
+      <Front s={[0.594, 0.7, 0.02]} p={[0, 1.74, 0.28]} m={m} />
       {handle(0.22, 1.25, true)}
       {handle(0.22, 1.5, true)}
     </group>
@@ -649,7 +712,7 @@ function Island({ c }: P) {
       <B s={[1.9, 0.04, 0.95]} p={[0, 0.92, 0]} m={stone()} />
       {[-0.6, 0, 0.6].map((x) => (
         <group key={x}>
-          <B s={[0.594, 0.76, 0.02]} p={[x, 0.49, -0.46]} m={m} />
+          <Front s={[0.594, 0.76, 0.02]} p={[x, 0.49, -0.46]} m={m} />
           <B s={[0.16, 0.014, 0.02]} p={[x, 0.82, -0.48]} m={steel()} />
         </group>
       ))}
@@ -670,7 +733,7 @@ function WallUnit({ v, c }: P) {
           </mesh>
         </>
       ) : (
-        <B s={[0.594, 0.71, 0.02]} p={[0, 0, 0.32]} m={m} />
+        <Front s={[0.594, 0.71, 0.02]} p={[0, 0, 0.32]} m={m} />
       )}
       <B s={[0.014, 0.16, 0.02]} p={[0.22, -0.22, 0.34]} m={steel()} />
     </group>
@@ -755,7 +818,7 @@ function Wardrobe({ v, c }: P) {
         const hx = i < doors / 2 ? x + dw / 2 - 0.05 : x - dw / 2 + 0.05;
         return (
           <group key={i}>
-            <B s={[dw - 0.006, 1.94, 0.02]} p={[x, 1.03, 0.285]} m={m} />
+            <Front s={[dw - 0.006, 1.94, 0.02]} p={[x, 1.03, 0.285]} m={m} />
             <Cy r={0.014} h={0.03} p={[hx, 1.05, 0.305]} rot={[Math.PI / 2, 0, 0]} m={brass()} seg={10} />
           </group>
         );
@@ -1181,14 +1244,47 @@ function Artwork({ v }: P) {
   );
 }
 
-function Mirror({ v }: P) {
+const SEE_MIRROR = 5; // metres
+const at = new THREE.Vector3();
+const facing = new THREE.Vector3();
+
+/**
+ * Mirror glass. Close by it shows a true reflection, which draws the house a
+ * second time, so further off (and always on phones) it is a plain sheen.
+ */
+function Silvering({ z, geometry, ghost }: { z: number; geometry: THREE.BufferGeometry; ghost: boolean }) {
+  const plain = useRef<THREE.Mesh>(null!);
+  const live = useMemo(() => {
+    if (LITE || ghost) return null;
+    const r = new Reflector(geometry, { textureWidth: 640, textureHeight: 640, clipBias: 0.002, color: new THREE.Color(0.48, 0.485, 0.48).getHex(), multisample: 2 });
+    r.visible = false;
+    r.raycast = () => null;
+    return r;
+  }, [geometry, ghost]);
+  useLayoutEffect(() => () => live?.dispose(), [live]);
+  useFrame(({ camera }) => {
+    if (!live) return;
+    plain.current.getWorldPosition(at);
+    const above = Math.abs(camera.position.y - at.y);
+    facing.set(0, 0, 1).transformDirection(plain.current.matrixWorld);
+    const near = above < 1.6 && camera.position.distanceTo(at) < SEE_MIRROR && facing.dot(at.sub(camera.position)) < 0;
+    live.visible = near;
+    plain.current.position.z = near ? z - 0.002 : z;
+  });
+  return (
+    <>
+      <mesh ref={plain} position={[0, 0, z]} geometry={geometry} material={mirrorMat()} />
+      {live && <primitive object={live} position={[0, 0, z]} />}
+    </>
+  );
+}
+
+function Mirror({ v, ghost }: P) {
   if (v === 1) {
     return (
       <group>
         <B s={[0.6, 1.3, 0.03]} p={[0, 0, 0.015]} m={wood('#b48e66')} />
-        <mesh position={[0, 0, 0.031]} material={mirrorMat()}>
-          <planeGeometry args={[0.52, 1.22]} />
-        </mesh>
+        <Silvering z={0.031} geometry={geo('mirror-tall', () => new THREE.PlaneGeometry(0.52, 1.22))} ghost={ghost} />
       </group>
     );
   }
@@ -1197,9 +1293,7 @@ function Mirror({ v }: P) {
       <mesh position={[0, 0, 0.012]} material={brass()} castShadow>
         <torusGeometry args={[0.4, 0.014, 12, 72]} />
       </mesh>
-      <mesh position={[0, 0, 0.01]} material={mirrorMat()}>
-        <circleGeometry args={[0.395, 64]} />
-      </mesh>
+      <Silvering z={0.01} geometry={geo('mirror-round', () => new THREE.CircleGeometry(0.395, 64))} ghost={ghost} />
       <mesh position={[0, 0, 0.004]} material={black()}>
         <circleGeometry args={[0.4, 48]} />
       </mesh>
@@ -1354,7 +1448,9 @@ function Rug({ v, c }: P) {
             ctx.stroke();
           }
         }
-        return new THREE.MeshStandardMaterial({ map: canvasTex(cv), roughness: 1 });
+        const pile = assets.carpet?.clone() ?? null;
+        pile?.repeat.set(w / 0.5, d / 0.5);
+        return new THREE.MeshStandardMaterial({ map: canvasTex(cv), bumpMap: pile, bumpScale: 2.5, roughness: 1 });
       }),
     [v, c, w, d],
   );
@@ -1441,6 +1537,80 @@ const MODELS: Record<ObjectKind, (p: P) => ReactNode> = {
   stool: Stool,
 };
 
+// ---------------------------------------------------------------- modelled pieces
+
+/** Turn a material slot from the model file, such as `fabric|tint`, into a material. */
+function slotMaterial(slot: string, kind: ObjectKind, v: number, c: string): THREE.Material {
+  const [type, tone] = slot.split('|');
+  const color = kind === 'vase' ? VASE_COLORS[v % VASE_COLORS.length] : tone === 'tint' ? c : tone === 'soft' ? shade(c, 0.35) : tone === 'dark' ? shade(c, -0.5) : tone || '#808080';
+  const sheet = kind === 'curtains' || kind === 'bed' ? THREE.DoubleSide : THREE.FrontSide;
+  switch (type) {
+    case 'fabric':
+      return fabric(color, sheet, true);
+    case 'wood':
+      return wood(color, true);
+    case 'metal':
+      return tone === 'brass' ? brass() : tone === 'chrome' ? chrome() : steel();
+    case 'black':
+      return black();
+    case 'soil':
+      return soil();
+    case 'leafmat':
+      return mat('realleaf', () => new THREE.MeshStandardMaterial({ color: '#4f7a3a', roughness: 0.42, side: THREE.DoubleSide, vertexColors: true }));
+    case 'ceramic':
+    case 'gloss':
+      return mat(`real-ceramic${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, clearcoat: 0.6, clearcoatRoughness: 0.1, vertexColors: true }));
+    case 'pottery':
+      return mat(`real-pottery${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.75, vertexColors: true }));
+    default:
+      return mat(`real-paint${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.45, vertexColors: true }));
+  }
+}
+
+const noHit = () => null;
+
+/** Soft darkening where a piece meets the floor. */
+const contactMat = () =>
+  mat('contact', () => {
+    const c = makeCanvas(128, 128);
+    const ctx = ctx2d(c);
+    const img = ctx.createImageData(128, 128);
+    const edge = (t: number) => {
+      const k = Math.min(1, Math.max(0, Math.min(t, 1 - t) / 0.24));
+      return k * k * (3 - 2 * k);
+    };
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) img.data[(y * 128 + x) * 4 + 3] = 255 * edge((x + 0.5) / 128) * edge((y + 0.5) / 128);
+    ctx.putImageData(img, 0, 0);
+    return new THREE.MeshBasicMaterial({ map: canvasTex(c), color: '#1c130a', transparent: true, opacity: 0.4, depthWrite: false });
+  });
+
+function Contact({ kind, v }: { kind: ObjectKind; v: number }) {
+  const [w, , d] = sizeOf(kind, v);
+  const spread = Math.min(0.22, Math.min(w, d) * 0.3);
+  return (
+    <mesh position={[0, 0.0165, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[w + spread, d + spread, 1]} geometry={geo('unit', () => new THREE.PlaneGeometry(1, 1))} material={contactMat()} raycast={noHit} renderOrder={1} />
+  );
+}
+
+function RealModel({ parts, kind, v, c }: { parts: ModelPart[]; kind: ObjectKind; v: number; c: string }) {
+  return (
+    <>
+      {parts.map((p, i) => (
+        <mesh
+          key={i}
+          geometry={p.geometry}
+          matrix={p.matrix}
+          matrixAutoUpdate={false}
+          material={slotMaterial(p.slot, kind, v, c)}
+          castShadow={!LITE}
+          receiveShadow
+          raycast={noHit}
+        />
+      ))}
+    </>
+  );
+}
+
 export function DecorModel({ kind, variant, color, ghost = false }: { kind: ObjectKind; variant: number; color?: string; ghost?: boolean }) {
   const ref = useRef<THREE.Group>(null!);
   const item = CATALOGUE[kind];
@@ -1459,9 +1629,21 @@ export function DecorModel({ kind, variant, color, ghost = false }: { kind: Obje
   const Model = MODELS[kind] as React.FC<P> | undefined;
   if (!Model || !item) return null;
   const v = Math.min(variant, item.variants.length - 1);
+  const c = color ?? item.tint ?? '#ffffff';
+  const parts = assets.models.get(`${kind}_${kind === 'vase' ? v % 2 : v}`);
   return (
     <group ref={ref}>
-      <Model v={v} c={color ?? item.tint ?? '#ffffff'} ghost={ghost} />
+      {!ghost && item.mount === 'floor' && !item.walkable && <Contact kind={kind} v={v} />}
+      {parts && (
+        // full curtains hang clear of the windowsill
+        <group position-z={kind === 'curtains' ? 0.06 : 0}>
+          <RealModel parts={parts} kind={kind} v={v} c={c} />
+        </group>
+      )}
+      {/* behind a modelled piece, the simple shape stays as an unseen, quick-to-test target for aiming */}
+      <group visible={!parts}>
+        <Model v={v} c={c} ghost={ghost} />
+      </group>
     </group>
   );
 }

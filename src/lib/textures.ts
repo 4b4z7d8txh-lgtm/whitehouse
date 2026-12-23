@@ -141,8 +141,8 @@ const TILE_M: Record<TextureKind, [number, number]> = {
   linen: [0.36, 0.36],
   stripes: [0.32, 0.32],
   polka: [0.16, 0.16],
-  herringbone: [0.56, 0.56],
-  oak: [0.76, 2.4],
+  herringbone: [2.24, 2.24],
+  oak: [2.28, 4.8],
   travertine: [1.2, 0.6],
   zellige: [0.6, 0.6],
   metal: [0.6, 0.6],
@@ -170,6 +170,55 @@ export function getTile(kind: TextureKind, color: string, ppm: number): HTMLCanv
   return c;
 }
 
+/** One floorboard: its own tone, flowing grain, fine pores and a softened edge. */
+function board(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, len: number, vertical: boolean, color: string, ppm: number, seed: number) {
+  const r = rng(seed);
+  for (let i = 0; i < 4; i++) r();
+  const tone = shade(color, (r() - 0.55) * 0.2);
+  ctx.save();
+  ctx.translate(x, y);
+  if (!vertical) ctx.transform(0, 1, 1, 0, 0, 0); // draw every board along y
+  const gap = Math.max(0.2, ppm * 0.0008);
+  ctx.beginPath();
+  ctx.rect(gap, gap, w - gap * 2, len - gap * 2);
+  ctx.clip();
+  ctx.fillStyle = tone;
+  ctx.fillRect(0, 0, w, len);
+  // broad figure: nested cathedral arches on some boards, straight grain on the rest
+  const arch = r() > 0.55;
+  const cx = w * (0.3 + r() * 0.4);
+  const top = r() * len;
+  const lines = Math.max(6, Math.round((w / ppm) * 110));
+  for (let i = 0; i < lines; i++) {
+    const t = (i + r() * 0.7) / lines;
+    ctx.strokeStyle = rgba(shade(tone, r() > 0.25 ? -0.3 : 0.16), 0.1 + r() * 0.16);
+    ctx.lineWidth = Math.max(0.4, ppm * (0.0008 + r() * 0.0028));
+    const sway = ppm * (0.002 + r() * 0.005);
+    const f = 1.5 + r() * 3;
+    ctx.beginPath();
+    for (let k = 0; k <= 16; k++) {
+      const py = (k / 16) * len;
+      const spread = arch ? 0.35 + 0.65 * Math.min(1, Math.abs(py - top) / (ppm * 0.7)) : 1;
+      const px = cx + (t * w - cx) * spread + Math.sin((k / 16) * f + i * 0.35) * sway;
+      if (k) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    }
+    ctx.stroke();
+  }
+  // pores
+  const pores = Math.round(((w * len) / (ppm * ppm)) * 420);
+  ctx.fillStyle = rgba(shade(tone, -0.45), 0.22);
+  for (let i = 0; i < pores; i++) ctx.fillRect(r() * w, r() * len, Math.max(0.5, ppm * 0.0012), ppm * (0.006 + r() * 0.03));
+  // rounded-over edges
+  const e = Math.max(1, ppm * 0.004);
+  ctx.fillStyle = rgba(shade(tone, -0.4), 0.18);
+  ctx.fillRect(0, 0, e, len);
+  ctx.fillRect(w - e, 0, e, len);
+  ctx.fillRect(0, 0, w, e);
+  ctx.fillRect(0, len - e, w, e);
+  ctx.restore();
+}
+
 function drawTile(
   ctx: CanvasRenderingContext2D,
   kind: TextureKind,
@@ -192,7 +241,7 @@ function drawTile(
       break;
     }
     case 'plaster': {
-      cloudy(ctx, W, H, color, 40, m(0.15), m(0.5), 0.07, 0.45, seed);
+      cloudy(ctx, W, H, color, 40, m(0.15), m(0.5), 0.035, 0.45, seed);
       // trowel marks: soft arcs
       ctx.lineCap = 'round';
       for (let i = 0; i < 26; i++) {
@@ -201,7 +250,7 @@ function drawTile(
         const rad = m(0.15 + r() * 0.3);
         const a0 = r() * Math.PI * 2;
         wrap(W, H, x, y, rad, (px, py) => {
-          ctx.strokeStyle = rgba(shade(color, r() > 0.5 ? 0.12 : -0.07), 0.18);
+          ctx.strokeStyle = rgba(shade(color, r() > 0.5 ? 0.12 : -0.07), 0.09);
           ctx.lineWidth = m(0.02 + r() * 0.05);
           ctx.beginPath();
           ctx.arc(px, py, rad, a0, a0 + 0.6 + r() * 0.8);
@@ -283,92 +332,45 @@ function drawTile(
       break;
     }
     case 'herringbone': {
+      // blocks 7 x 28 cm; the pattern repeats every `per` px, the tile holds several repeats
       const n = 4;
-      const w = W / (2 * n);
-      const T = W;
+      const reps = 4;
+      const per = W / reps;
+      const w = per / (2 * n);
       ctx.fillStyle = shade(color, -0.35);
       ctx.fillRect(0, 0, W, H);
-      const plank = (x: number, y: number, pw: number, ph: number, vertical: boolean) => {
-        const tone = shade(color, (r() - 0.5) * 0.22);
-        ctx.fillStyle = tone;
-        ctx.fillRect(x + 0.6, y + 0.6, pw - 1.2, ph - 1.2);
-        ctx.strokeStyle = rgba(shade(tone, -0.25), 0.25);
-        ctx.lineWidth = 1;
-        const lines = 5;
-        for (let i = 0; i < lines; i++) {
-          ctx.beginPath();
-          if (vertical) {
-            const gx = x + ((i + r() * 0.8) / lines) * pw;
-            ctx.moveTo(gx, y + 1);
-            ctx.lineTo(gx + (r() - 0.5) * 2, y + ph - 1);
-          } else {
-            const gy = y + ((i + r() * 0.8) / lines) * ph;
-            ctx.moveTo(x + 1, gy);
-            ctx.lineTo(x + pw - 1, gy + (r() - 0.5) * 2);
-          }
-          ctx.stroke();
-        }
-      };
-      for (let m2 = -2; m2 <= 2; m2++) {
-        for (let k = -2 * n; k <= 4 * n; k++) {
-          const ox = m2 * T;
-          const hx = ox + k * w;
-          const hy = k * w;
-          for (const dy of [-T, 0, T]) {
-            plank(hx, hy + dy, n * w, w, false);
-            plank(hx + n * w, hy - (n - 1) * w + dy, w, n * w, true);
+      for (let k = 0; k < 2 * n; k++) {
+        for (let i = 0; i < reps; i++) {
+          for (let j = 0; j < reps; j++) {
+            for (const vertical of [false, true]) {
+              const x = i * per + k * w + (vertical ? n * w : 0);
+              const y = j * per + k * w - (vertical ? (n - 1) * w : 0);
+              const seedP = hashStr(`${k},${i},${j},${vertical}`);
+              wrap(W, H, x, y, n * w * 1.5, (px, py) => board(ctx, px, py, w, n * w, vertical, color, ppm, seedP));
+            }
           }
         }
       }
-      speckle(ctx, W, H, 5, seed + 7);
+      speckle(ctx, W, H, 4, seed + 7);
       break;
     }
     case 'oak': {
-      const cols = 4;
+      const cols = 12;
       const bw = W / cols;
+      ctx.fillStyle = shade(color, -0.35);
+      ctx.fillRect(0, 0, W, H);
       for (let c = 0; c < cols; c++) {
-        let y = -r() * H;
-        const x0 = c * bw;
-        while (y < H) {
-          const len = m(0.9 + r() * 1.3);
-          const tone = shade(color, (r() - 0.5) * 0.18);
-          const draw = (yy: number) => {
-            ctx.fillStyle = tone;
-            ctx.fillRect(x0, yy, bw, len);
-            // grain
-            for (let g = 0; g < 14; g++) {
-              const gx = x0 + r() * bw;
-              ctx.strokeStyle = rgba(shade(tone, r() > 0.4 ? -0.18 : 0.1), 0.18 + r() * 0.2);
-              ctx.lineWidth = Math.max(0.5, m(0.0015 + r() * 0.003));
-              ctx.beginPath();
-              ctx.moveTo(gx, yy);
-              const amp = m(0.004 + r() * 0.01);
-              const fq = 2 + r() * 4;
-              for (let t = 0; t <= 1.0001; t += 0.05) {
-                ctx.lineTo(gx + Math.sin(t * fq + g) * amp, yy + t * len);
-              }
-              ctx.stroke();
-            }
-            if (r() > 0.75) {
-              const kx = x0 + bw * (0.2 + r() * 0.6);
-              const ky = yy + len * (0.2 + r() * 0.6);
-              ctx.fillStyle = rgba(shade(tone, -0.3), 0.35);
-              ctx.beginPath();
-              ctx.ellipse(kx, ky, m(0.008), m(0.02), 0, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            // board ends and seams
-            ctx.fillStyle = rgba(shade(color, -0.45), 0.7);
-            ctx.fillRect(x0, yy, bw, Math.max(1, m(0.002)));
-            ctx.fillRect(x0, yy, Math.max(1, m(0.0025)), len);
-          };
-          draw(y);
-          if (y < 0) draw(y + H);
-          if (y + len > H) draw(y - H);
-          y += len;
+        // three boards of uneven length per run, staggered from the next run
+        const cut = [0, 0.27 + r() * 0.12, 0.62 + r() * 0.12, 1];
+        const off = ((c * 0.37) % 1) * H + r() * m(0.3);
+        for (let b = 0; b < 3; b++) {
+          const y = off + cut[b] * H;
+          const len = (cut[b + 1] - cut[b]) * H;
+          const seedP = hashStr(`${c},${b}`);
+          for (const dy of [-H, 0]) board(ctx, c * bw, y + dy, bw, len, true, color, ppm, seedP);
         }
       }
-      speckle(ctx, W, H, 5, seed + 8);
+      speckle(ctx, W, H, 4, seed + 8);
       break;
     }
     case 'travertine': {

@@ -16,6 +16,7 @@ import {
   makeCanvas,
   rng,
 } from './textures';
+import { lightFor } from './assets';
 import { LITE } from './device';
 import { finishParams, type FinishKind, type TextureKind } from './palette';
 
@@ -91,7 +92,9 @@ function paintBase(s: { canvas: HTMLCanvasElement; ppm: number }, spec: SurfaceS
 export function createSurface(spec: SurfaceSpec, pg: PaintableGeometry): Surface {
   const existing = surfaces.get(spec.id);
   if (existing) return existing;
-  const ppm = Math.min(PPM, MAX_PX / Math.max(pg.width, pg.height));
+  // boards need finer detail than plain walls
+  const fine = spec.kind === 'oak' || spec.kind === 'herringbone' ? 1.6 : 1;
+  const ppm = Math.min(PPM * fine, MAX_PX / Math.max(pg.width, pg.height));
   const canvas = makeCanvas(pg.width * ppm, pg.height * ppm);
   const base = makeCanvas(canvas.width, canvas.height);
   paintBase({ canvas: base, ppm }, spec);
@@ -110,6 +113,7 @@ export function createSurface(spec: SurfaceSpec, pg: PaintableGeometry): Surface
     bumpMap: bumpTex,
     bumpScale: spec.bumpScale ?? 1,
     envMapIntensity: spec.envIntensity ?? 1,
+    aoMap: lightFor(spec.id),
   };
   const material = spec.clearcoat
     ? new THREE.MeshPhysicalMaterial({ ...params, clearcoat: spec.clearcoat, clearcoatRoughness: 0.35 })

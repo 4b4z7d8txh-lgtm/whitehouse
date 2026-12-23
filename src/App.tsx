@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { input, rig } from './controls/input';
+import { loadAssets } from './lib/assets';
 import { LITE } from './lib/device';
 import { history } from './lib/history';
 import { surfaces } from './lib/paint';
@@ -27,9 +28,13 @@ export default function App() {
   const focus = useAtelier((s) => s.focus);
   const ready = useAtelier((s) => s.ready);
   const [restored, setRestored] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [hidden, setHidden] = useState(document.hidden);
 
   useShortcuts();
+
+  // the house is built once its materials and furniture have arrived
+  useEffect(() => void loadAssets().then(() => setLoaded(true)), []);
 
   useEffect(() => {
     history.onChange((canUndo, canRedo) => useAtelier.getState().set({ canUndo, canRedo }));
@@ -66,7 +71,7 @@ export default function App() {
 
   return (
     <div className={`app phase-${phase}`}>
-      <Canvas
+      {loaded && <Canvas
         className="scene"
         onCreated={({ gl }) => {
           // if the phone's graphics give out, keep the work and restart lighter
@@ -93,7 +98,7 @@ export default function App() {
         <Suspense fallback={null}>
           <Scene />
         </Suspense>
-      </Canvas>
+      </Canvas>}
 
       <div className={`ui ${focus ? 'hidden' : ''} ${phase === 'studio' ? 'live' : ''}`}>
         {phase !== 'title' && (
