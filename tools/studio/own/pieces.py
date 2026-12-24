@@ -143,8 +143,7 @@ def fireplace(v):
     M=TRAV() if v else P(); W,H=1.4,1.15
     for s in(-1,1):
         X=s*.575; bx((.25,.2,.93),(X,.03,.505),M,.003); bx((.275,.225,.13),(X,.02,.085),M,.004); bx((.265,.215,.03),(X,.025,.165),M,.008)
-        if not v: shaker(X,.55,.21,.66,-.082,M,.04,.02)
-        else: bx((.17,.02,.62),(X,-.075,.55),M,.006)
+        shaker(X,.5575,.25,.755,-.082,M,.05,.012)  # the full front, so no strip of the box behind shows
         bx((.272,.222,.028),(X,.022,.955),M,.006)
     bx((.9,.19,.17),(0,.03,.885),M,.002); (shaker(0,.885,.78,.105,-.075,M) if not v else bx((.8,.012,.1),(0,-.074,.885),M,.004))
     r=[(.13,.97),(-.085,.97),(-.09,.99),(-.115,1.0),(-.12,1.02),(-.15,1.035),(-.155,1.06),(-.185,1.075),(-.19,1.08),(-.19,1.112),(-.184,1.118),(.13,1.118)]; sweep(r,-.735,.735,M,'mantel')
@@ -201,6 +200,10 @@ def radiator(v): # wall piece centred on its height
     lathe([(.016,0),(.018,.012),(.018,.045),(.012,.052),(.0005,.053)],CE(),T(.505,-.06,-.268),seg=28,sub=0)
 # ---------------------------------------------------------------- bedroom, hall, shelves
 def bed(v): furn.bed(I,0,SENT)
+def bedding(v): # for the two beds that came with a bare mattress; made by cloth.py and dress.py. The turned-down band matches each bed's own pillows
+    z=np.load(os.path.dirname(os.path.abspath(__file__))+f'/cloth/dress{v}.npz')
+    for n,m in(('duvet','fabric|soft'),('throw','fabric|tint'),('band','fabric|'+('#e6e4e0','#d9d7d2')[v-1])):
+        o=mesh(n,z[n+'_v'].tolist(),z[n+'_f'].tolist(),m_(m),None,True); uv=o.data.uv_layers.new(name='leaf'); q=z[n+'_uv'][[l.vertex_index for l in o.data.loops]]; uv.data.foreach_set('uv',q.astype(np.float32).ravel())
 def dressMirror(v): # stands on the dressing table top at z=0
     o,i=.0,.0; n=56; a,b,z0=.27,.33,.36
     ringp=[(a*math.cos(t),0,z0+b*math.sin(t)) for t in np.linspace(0,2*math.pi,n+1)]; tube(ringp,.011,BR(),I,False)
@@ -293,5 +296,5 @@ def plantFig(v): # fiddle-leaf fig, for the patterned pot: rim about .28 up
             t=.34+.66*k/(m-1); f=t*7; i=min(6,int(f)); q=p[i].lerp(p[i+1],f-i); az=k*2.399+a0; up=.05+.95*max(0,(t-.45)/.55)**2+R.uniform(-.18,.18); s=(1.12-.42*t**5)*R.uniform(.78,1.08); put(R.choice(LS),Matrix.Translation(q)@Euler((0,0,az)).to_matrix().to_4x4()@Matrix.Translation((0,.012,0))@Euler((up,R.uniform(-.3,.3),0)).to_matrix().to_4x4()@Matrix.Scale(s,4))
 SENT=(.5,.25,.125)
 JOBS={'baseUnit_0':(baseUnit,0),'baseUnit_1':(baseUnit,1),'baseUnit_2':(baseUnit,2),'sinkUnit_0':(sinkUnit,0),'sinkUnit_1':(sinkUnit,1),'cooker_0':(cooker,0),'cooker_1':(cooker,1),'fridge_0':(fridge,0),'tallUnit_0':(tallUnit,0),'island_0':(island,0),'wallUnit_0':(wallUnit,0),'wallUnit_1':(wallUnit,1),'cookerHood_0':(cookerHood,0),'cookerHood_1':(cookerHood,1),'washer_0':(washer,0),'washer_1':(washer,1),
- 'tv_0':(tv,0),'tv_1':(tv,1),'fireplace_0':(fireplace,0),'fireplace_1':(fireplace,1),'toilet_0':(toilet,0),'basin_0':(basin,0),'basin_1':(basin,1),'bath_0':(bath,0),'shower_0':(shower,0),'shower_1':(shower,1),'towelRail_0':(towelRail,0),'towelRail_1':(towelRail,1),'radiator_0':(radiator,0),'bed_0':(bed,0),'dressMirror_0':(dressMirror,0),'coatStand_0':(coatStand,0),'shelf_0':(shelf,0),'shelf_1':(shelf,1),'stool_0':(stool,0),'bookfill_0':(bookfill,0),'pendant_0':(pendantGlobe,0),'mirror_0':(mirrorFrame,0),'mirror_1':(mirrorFrame,1),'artFrame_0':(artFrame,0),'artFrame_1':(artFrame,1),'clock_0':(clockBody,0),'curtains_0':(curtains,0),'curtains_1':(curtains,1),'plant_0':(plantSnake,0),'plant_1':(plantFig,1)}
-BUDGET={'curtains':9000,'bed':9000,'toilet':5000,'basin':5000,'bath':5000}
+ 'tv_0':(tv,0),'tv_1':(tv,1),'fireplace_0':(fireplace,0),'fireplace_1':(fireplace,1),'toilet_0':(toilet,0),'basin_0':(basin,0),'basin_1':(basin,1),'bath_0':(bath,0),'shower_0':(shower,0),'shower_1':(shower,1),'towelRail_0':(towelRail,0),'towelRail_1':(towelRail,1),'radiator_0':(radiator,0),'bed_0':(bed,0),'bedding_1':(bedding,1),'bedding_2':(bedding,2),'dressMirror_0':(dressMirror,0),'coatStand_0':(coatStand,0),'shelf_0':(shelf,0),'shelf_1':(shelf,1),'stool_0':(stool,0),'bookfill_0':(bookfill,0),'pendant_0':(pendantGlobe,0),'mirror_0':(mirrorFrame,0),'mirror_1':(mirrorFrame,1),'artFrame_0':(artFrame,0),'artFrame_1':(artFrame,1),'clock_0':(clockBody,0),'curtains_0':(curtains,0),'curtains_1':(curtains,1),'plant_0':(plantSnake,0),'plant_1':(plantFig,1)}
+BUDGET={'bedding':10500,'curtains':9000,'bed':9000,'toilet':5000,'basin':5000,'bath':5000}

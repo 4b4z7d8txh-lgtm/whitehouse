@@ -145,7 +145,8 @@ export function Garden() {
           diffuseColor.rgb = mix(vec3(grey), t, 0.62) * mix(vec3(1.08, 0.94, 0.52), vec3(0.88, 0.92, 0.48), patchy);`,
         );
       }),
-      render: out({ color: '#e9e3d6', roughness: 0.95, normalMap: relief, normalScale: new THREE.Vector2(1, 1).multiplyScalar(reliefStrength('plaster', 0.8)) }, 'render', undefined, true),
+      // the side that faces the sun casts too, or light creeps in along the corners of the rooms
+      render: out({ color: '#e9e3d6', roughness: 0.95, shadowSide: THREE.DoubleSide, normalMap: relief, normalScale: new THREE.Vector2(1, 1).multiplyScalar(reliefStrength('plaster', 0.8)) }, 'render', undefined, true),
       roof: out({ color: '#4f4d4c', roughness: 0.8 }, 'roof', (s) => {
         // courses of slate
         s.fragmentShader = s.fragmentShader.replace(

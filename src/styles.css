@@ -2004,6 +2004,7 @@ input[type='range'].sky {
   position: absolute;
   left: calc(clamp(20px, 5vw, 76px) + var(--safe-l));
   bottom: calc(clamp(72px, 11vh, 112px) + var(--safe-b));
+  isolation: isolate;
   width: min(600px, calc(100vw - 40px));
   animation: rise 0.9s var(--ease) 0.15s both;
 }
@@ -2095,6 +2096,9 @@ input[type='range'].sky {
 }
 
 @media (max-width: 1279px) {
+  .title picture::after {
+    background: linear-gradient(to top right, rgba(14, 15, 17, 0.88), rgba(14, 15, 17, 0.64) 42%, rgba(14, 15, 17, 0) 76%);
+  }
   .tb-time {
     display: none;
   }
@@ -2118,8 +2122,16 @@ input[type='range'].sky {
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 799px) {
   .topbar .brand b {
+    display: none;
+  }
+}
+
+/* leave the room's name enough space to be read */
+@media (max-width: 739px) {
+  .topbar .brand,
+  .mode-toggle svg {
     display: none;
   }
 }
@@ -2147,6 +2159,21 @@ input[type='range'].sky {
   }
   .products {
     grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* the two floor plans hang from the right edge, where they fit side by side */
+@media (min-width: 640px) and (max-width: 899px) {
+  .room-finder {
+    position: static;
+  }
+  .rf-pop {
+    top: calc(var(--bar) + 8px);
+    left: auto;
+    right: calc(8px + var(--safe-r));
+  }
+  .plan {
+    width: min(316px, calc(50vw - 36px));
   }
 }
 
@@ -2346,18 +2373,29 @@ input[type='range'].sky {
   .title-text {
     bottom: calc(76px + var(--safe-b));
   }
+  /* the shade follows the words, so they stay readable on short screens too */
   .title picture::after {
-    background: linear-gradient(to top, rgba(14, 15, 17, 0.9), rgba(14, 15, 17, 0.62) 38%, rgba(14, 15, 17, 0) 72%);
+    display: none;
+  }
+  .title-text::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -120px -60px -240px;
+    background: linear-gradient(to top, rgba(14, 15, 17, 0.92), rgba(14, 15, 17, 0.66) calc(100% - 190px), rgba(14, 15, 17, 0.56) calc(100% - 120px), rgba(14, 15, 17, 0));
   }
   .enter {
     width: 100%;
   }
 }
 
-@media (max-width: 374px) {
+@media (max-width: 389px) {
   .rf-button {
     font-size: 12px;
   }
+}
+
+@media (max-width: 374px) {
   .mode-toggle button {
     padding: 0 6px;
     font-size: 12px;
@@ -2386,6 +2424,9 @@ input[type='range'].sky {
     content: '';
     position: absolute;
     inset: -7px 0;
+  }
+  .title picture::after {
+    background: linear-gradient(to right, rgba(14, 15, 17, 0.84), rgba(14, 15, 17, 0.62) 66%, rgba(14, 15, 17, 0) 92%);
   }
   .title h1 {
     margin: 12px 0 8px;

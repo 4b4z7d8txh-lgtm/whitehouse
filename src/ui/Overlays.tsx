@@ -30,7 +30,7 @@ export function TitleScreen({ restored }: { restored: boolean }) {
     <div className={`title ${phase !== 'title' ? 'out' : ''}`}>
       <picture>
         <source media="(orientation: portrait)" srcSet={coverTall} />
-        <img src={cover} alt="The furnished living room of the house in afternoon light" draggable={false} />
+        <img src={cover} alt="The furnished living room of the house in evening light" draggable={false} />
       </picture>
       <div className="title-text">
         <span className="brand">

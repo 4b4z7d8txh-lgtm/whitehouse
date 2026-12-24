@@ -133,7 +133,7 @@ def zellige():
     colour('zellige',np.stack([rez(C[...,i],512,512) for i in range(3)],-1)); relief('zellige',rez(Z,768,768),1.2/768,1.,rez(cav,768,768))
 # ------------------------------------------------------------------ wall finishes
 def plaster():
-    n=512; m=2.8; a=fbm(n,n,3.0,lo=1,seed=1); wx,wy=[fbm(n,n,3.0,lo=1,seed=i)*30 for i in(2,3)]; s=warp(fbm(n,n,2.2,sx=.35,sy=1.3,lo=2,seed=4),wx,wy); s2=warp(fbm(n,n,2.2,sx=1.3,sy=.35,lo=2,seed=5),wx,wy); mk=sm(-.4,.4,fbm(n,n,3,lo=1,seed=6)); t=s*mk+s2*(1-mk); L=1+.015*a+.022*t; colour('plaster',np.stack([L*(1+.004*a),L,L*(1-.006*a)],-1))
+    n=512; m=2.8; a=fbm(n,n,3.0,lo=1,seed=1); wx,wy=[fbm(n,n,3.0,lo=1,seed=i)*30 for i in(2,3)]; s=warp(fbm(n,n,2.2,sx=.35,sy=1.3,lo=2,seed=4),wx,wy); s2=warp(fbm(n,n,2.2,sx=1.3,sy=.35,lo=2,seed=5),wx,wy); mk=sm(-.4,.4,fbm(n,n,3,lo=1,seed=6)); t=s*mk+s2*(1-mk); L=1+.006*a+.022*(t-.55*blur(t,13)); colour('plaster',np.stack([L*(1+.002*a),L,L*(1-.003*a)],-1))  # broad patches kept faint: painted walls look even
     m=512; wx,wy=[fbm(m,m,3.0,lo=1,seed=i)*34 for i in(12,13)]; z=0
     for i in range(3): q=warp(fbm(m,m,2.4,sx=.22,sy=1.4,lo=1,seed=14+i),wx*(1-i*.8),wy); z=z+np.maximum(q,0)**1.0*sm(.0,.9,fbm(m,m,3,lo=1,seed=20+i))
     z=blur(z,.8)*.20+fbm(m,m,1.4,lo=50,seed=30)*.006; g=blur(np.abs(np.gradient(z)[0]),1.5); relief('plaster',z,1.4/m,1.,.5+np.clip(z-blur(z,12),-.5,.5)*.6)

@@ -16,7 +16,7 @@ for the floor plan and jump straight to any room.
 
 Built with Vite, React, TypeScript, Three.js, React Three Fiber, Drei,
 postprocessing and Zustand. Models, textures and daylight ship with the app (about
-24 MB); sounds are generated in code. The app talks to no other server, and all data
+25 MB); sounds are generated in code. The app talks to no other server, and all data
 stays in the browser's IndexedDB.
 
 ## Run

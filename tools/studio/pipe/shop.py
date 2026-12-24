@@ -28,7 +28,7 @@ def recolour(m,tint,glow,painted):
         g=N.new('ShaderNodeMapRange'); g.inputs[1].default_value=.7; g.inputs[2].default_value=.9; L.new(sep.outputs[0],g.inputs[0]); mm=N.new('ShaderNodeMath'); mm.operation='MULTIPLY'; mm.inputs[1].default_value=.4; L.new(g.outputs[0],mm.inputs[0]); L.new(mm.outputs[0],p.inputs['Emission Strength']); p.inputs['Emission Color'].default_value=(1,.8,.55,1)
 KIND={'paint':(.42,0),'stone':(.2,0),'metal':(.2,1),'black':(.42,0),'gloss':(.06,0),'glass':(.02,0),'ceramic':(.1,0),'wood':(.5,0),'fabric':(.95,0),'body':(.3,0),'mirror':(.02,1),'book':(.75,0),'leaf':(.42,0),'soil':(1,0),'ember':(.9,0),'screen':(.3,0),'mount':(.95,0),'pottery':(.6,0),'shade':(.5,0)}
 TONE={'quartz':'#f1eee8','trav':'#d8cbb4','slate':'#3c3d3f','chrome':'#e6e9eb','brass':'#c69c5c','steel':'#c3c6c8','iron':'#2a2928','opal':'#f7f1e6'}
-PIC={'wood':('wood',(2,1),2),'quartz':('quartz',(1/2.4,1/2.4),2),'trav':('travertine',(1/2.4,1/2.4),2),'slate':('concrete',(1/3.2,1/3.2),2),'fabric':('linen',(1/.96,1/.96),2),'fig':('fig',(1,1),1),'snake':('snake',(1,1),1)}
+PIC={'wood':('wood',(2,1),2),'quartz':('quartz',(1/2.4,1/2.4),2),'trav':('quartz',(1/2.4,1/2.4),2),'slate':('concrete',(1/3.2,1/3.2),2),'fabric':('linen',(1/.96,1/.96),2),'fig':('fig',(1,1),1),'snake':('snake',(1,1),1)}
 imgs={}
 def pic(n,srgb=True):
     im=bpy.data.images.load(TEX+n,check_existing=True); im.colorspace_settings.name='sRGB' if srgb else 'Non-Color'; return im
@@ -47,7 +47,10 @@ def slot(m,tint,spec):
     v=N.new('ShaderNodeVertexColor'); v.layer_name='Color'; mx=N.new('ShaderNodeMix'); mx.data_type='RGBA'; mx.blend_type='MULTIPLY'; mx.inputs[0].default_value=1; mx.inputs[6].default_value=(*lin(c),1); base and L.new(base,mx.inputs[6]); L.new(v.outputs[0],mx.inputs[7]); L.new(mx.outputs[2],p.inputs['Base Color'])
     if k=='glass': p.inputs['Transmission Weight'].default_value=1; p.inputs['IOR'].default_value=1.12; p.inputs['Base Color'].default_value=(.95,.97,.96,1); [L.remove(l) for l in p.inputs['Base Color'].links]
     if k=='shade': p.inputs['Emission Color'].default_value=(1,.88,.7,1); p.inputs['Emission Strength'].default_value=.25
-    if k=='ember': p.inputs['Emission Color'].default_value=(1,.25,.03,1); p.inputs['Emission Strength'].default_value=1.6
+    if k=='ember': # charred on top, glowing underneath and in a few cracks
+        g=N.new('ShaderNodeNewGeometry'); xyz=N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Normal'],xyz.inputs[0]); un=N.new('ShaderNodeMapRange'); un.interpolation_type='SMOOTHSTEP'; un.inputs[1].default_value=.35; un.inputs[2].default_value=-.6; L.new(xyz.outputs[2],un.inputs[0])
+        f1=N.new('ShaderNodeTexNoise'); f1.inputs['Scale'].default_value=38; f1.inputs['Detail'].default_value=3; ab=N.new('ShaderNodeMath'); ab.operation='COMPARE'; ab.inputs[1].default_value=.5; ab.inputs[2].default_value=.022; L.new(f1.outputs[0],ab.inputs[0]); f2=N.new('ShaderNodeTexNoise'); f2.inputs['Scale'].default_value=11; ar=N.new('ShaderNodeMapRange'); ar.interpolation_type='SMOOTHSTEP'; ar.inputs[1].default_value=.42; ar.inputs[2].default_value=.62; L.new(f2.outputs[0],ar.inputs[0])
+        cr=N.new('ShaderNodeMath'); cr.operation='MULTIPLY'; L.new(ab.outputs[0],cr.inputs[0]); L.new(ar.outputs[0],cr.inputs[1]); s1=N.new('ShaderNodeMath'); s1.operation='ADD'; L.new(cr.outputs[0],s1.inputs[0]); L.new(un.outputs[0],s1.inputs[1]); s2=N.new('ShaderNodeMath'); s2.operation='MULTIPLY'; s2.inputs[1].default_value=2.2; L.new(s1.outputs[0],s2.inputs[0]); L.new(s2.outputs[0],p.inputs['Emission Strength']); p.inputs['Emission Color'].default_value=(1,.2,.025,1)
     if k=='screen': p.inputs['Emission Color'].default_value=(.75,.93,.9,1); p.inputs['Emission Strength'].default_value=.4
 def sheet(name,w,h,img,uv=(0,0,1,1),tint=None,flat=False,round_=False,relief=None):
     """A picture on a flat sheet: a print facing -y, or a rug lying on the floor."""

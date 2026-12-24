@@ -94,7 +94,7 @@ float noise3(vec3 x) {
 }
 float fbm(vec3 p) { return noise3(p) * 0.55 + noise3(p * 2.1) * 0.29 + noise3(p * 4.3) * 0.16; }`;
 
-/** Charred logs, glowing where they are cracked and where they touch. */
+/** Charred logs dusted with ash, glowing underneath and in a few cracks. */
 const embers = () =>
   mat('ember', () =>
     made(
@@ -104,11 +104,13 @@ const embers = () =>
         edit: (s) =>
           void (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`).replace(
             '#include <emissivemap_fragment>',
-            `float crack = 1.0 - abs(fbm(atWorld * vec3(34.0, 52.0, 34.0)) * 2.0 - 1.0);
-            float breath = 0.8 + 0.2 * sin(atTime * 1.7 + fbm(atWorld * 9.0) * 12.0);
-            float hot = smoothstep(0.74, 1.0, crack) * breath + smoothstep(0.3, -0.75, normalize((vec4(normal, 0.0) * viewMatrix).xyz).y) * 0.5 * breath;
-            totalEmissiveRadiance += mix(vec3(1.0, 0.11, 0.012), vec3(1.0, 0.46, 0.1), saturate(hot)) * hot * 2.4;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32), smoothstep(0.55, 0.8, fbm(atWorld * 60.0)) * 0.5);`,
+            `float up = normalize((vec4(normal, 0.0) * viewMatrix).xyz).y;
+            float ember = smoothstep(0.4, 0.66, fbm(atWorld * vec3(13.0, 17.0, 13.0)));
+            float crack = smoothstep(0.92, 1.0, 1.0 - abs(fbm(atWorld * vec3(46.0, 70.0, 46.0)) * 2.0 - 1.0));
+            float breath = 0.75 + 0.25 * sin(atTime * 1.3 + fbm(atWorld * 7.0) * 12.0);
+            float hot = (crack * (0.15 + ember) + smoothstep(0.2, -0.75, up) * (0.3 + 0.7 * ember)) * breath;
+            totalEmissiveRadiance += mix(vec3(0.95, 0.07, 0.006), vec3(1.0, 0.36, 0.06), saturate(hot)) * hot * 1.7;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.26, 0.25), smoothstep(0.5, 0.78, fbm(atWorld * 40.0)) * 0.6 * smoothstep(-0.1, 0.7, up));`,
           )),
       },
     ),
@@ -214,7 +216,12 @@ export const stone = (ao = false) =>
       },
     );
   });
-export const travertine = (ao = false) => mat(`trav${ao}`, () => textured('travertine', '#d8cbb4', [2.4, 2.4], [2.4, 2.4], 0.6, { roughness: 0.42, vertexColors: ao }, 0.3));
+/** Honed stone for hearths and table tops: cut from one slab, so it has veins but no tile joints. */
+export const travertine = (ao = false) =>
+  mat(`trav${ao}`, () => {
+    const map = photo('quartz', 2.4);
+    return made({ map: map ?? null, color: map ? dyed('#d8cbb4') : '#d8cbb4', roughness: 0.42, vertexColors: ao });
+  });
 const slate = () => mat('slate', () => textured('concrete', '#3c3d3f', [3.2, 3.2], [1.2, 1.2], 0.6, { roughness: 0.5, vertexColors: true }, 0.3));
 
 /** Clear glass: almost invisible head-on, more of a mirror at a glance. */

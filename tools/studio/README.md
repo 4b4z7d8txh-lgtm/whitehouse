@@ -25,5 +25,8 @@ from `trees.py`; `encode.py` saves it for the app.
 
 **Furniture.** `tooling/abo.mjs` fits, simplifies and compresses models from the Amazon
 Berkeley Objects collection (ids are in `abo.config.mjs`; credits are in the main README).
-`own/build.py` models the remaining pieces and `tooling/own.mjs` packs them.
+`own/cloth.py` drops a duvet on the double and king beds and `own/dress.py` adds the
+creases, the turned-down band and the throw; `own/build.py` models the remaining pieces,
+this bedding included, and `tooling/own.mjs` packs them. `own/clearance.py` checks that no
+part of a bed shows through its bedding.
 `pipe/shop.py` takes the catalogue photographs.

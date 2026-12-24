@@ -12,6 +12,7 @@ for m in re.finditer(r"^  (\w+): \{ name: '([^']+)'.*?category: '(\w+)', mount: 
         if k=='cornerSofa': files=[('cornerSofa_0',0)]; e['flip']=v==1
         elif k=='bookcase': files=[('bookcase_0',0),('bookfill_0',0)]; e['painted']=v==1
         elif k=='dressingTable': files=[('dressingTable_0',0),('dressMirror_0',.76)]
+        elif k=='bed' and v: files=[(key,0),(f'bedding_{v}',0)]
         elif k=='fridge': files=[('fridge_0',0)]; e['body']=[('#c3c7ca',.32,1),('#f1f1ee',.26,0),('#232426',.34,0)][v]
         elif k=='artwork': files=[('artFrame_1' if v%3==2 else 'artFrame_0',0)]; e['extra']='print'
         elif k=='plant': files=[('planterB' if v else 'planterA',0),(f'plant_{v}',0)]

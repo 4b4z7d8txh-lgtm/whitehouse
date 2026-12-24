@@ -29,6 +29,7 @@ const MADE_OF: Record<string, (v: number) => Piece[]> = {
   dressingTable: () => [{ key: 'dressingTable_0' }, { key: 'dressMirror_0', at: [0, 0.76, 0] }],
   fridge: () => [{ key: 'fridge_0' }],
   artwork: (v) => [{ key: v % 3 === 2 ? 'artFrame_1' : 'artFrame_0' }],
+  bed: (v) => (v ? [{ key: `bed_${v}` }, { key: `bedding_${v}` }] : [{ key: 'bed_0' }]),
   plant: (v) => [{ key: v ? 'planterB' : 'planterA' }, { key: `plant_${v}` }],
   rug: () => [],
 };
@@ -148,9 +149,9 @@ function Glass({ v, ghost }: { v: number; ghost: boolean }) {
 function Flames() {
   const g = geo('flames', () => {
     const sheets = [
-      [0, 0, 0.44, 0.3, 0],
-      [-0.03, 0.03, 0.36, 0.22, 0.35],
-      [0.04, -0.03, 0.38, 0.26, -0.3],
+      [0, 0, 0.46, 0.36, 0],
+      [-0.03, 0.03, 0.38, 0.27, 0.35],
+      [0.04, -0.03, 0.4, 0.31, -0.3],
     ].map(([x, z, w, h, turn]) => new THREE.PlaneGeometry(w, h).rotateY(turn).translate(x, 0.2 + h / 2, z));
     return mergeGeometries(sheets)!;
   });

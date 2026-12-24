@@ -59,6 +59,8 @@ for name in names:
     ca=me.color_attributes.new('Color','BYTE_COLOR','POINT'); me.color_attributes.active_color=ca; fl=[]
     if kind in WALL: fl.append(mesh('w',[(-3,.001,-3),(3,.001,-3),(3,.001,3),(-3,.001,3)],[(0,1,2,3)]))
     elif kind not in HANG: fl.append(mesh('f',[(-3,-3,-.002),(3,-3,-.002),(3,3,-.002),(-3,3,-.002)],[(0,1,2,3)]))
+    if kind=='bedding': # the bed it lies on keeps light off it too
+        had=set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.dirname(O)+f'/../pipe/plain/bed_{v}.glb'); fl+=[x for x in bpy.data.objects if x not in had]
     bpy.ops.object.select_all(action='DESELECT'); J.select_set(True); bpy.context.view_layer.objects.active=J; [setattr(m,'use_nodes',True) for m in me.materials]
     bpy.ops.object.bake(type='AO',target='VERTEX_COLORS'); [bpy.data.objects.remove(x) for x in fl]
     n=len(me.vertices); buf=np.empty(n*4,np.float32); ca.data.foreach_get('color',buf); buf=buf.reshape(-1,4); g=np.clip(buf[:,0],0,1).astype(np.float64); ed=np.empty(len(me.edges)*2,np.int32); me.edges.foreach_get('vertices',ed); ed=ed.reshape(-1,2); deg=np.bincount(ed.ravel(),minlength=n)

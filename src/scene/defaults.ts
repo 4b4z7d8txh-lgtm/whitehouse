@@ -37,7 +37,7 @@ export function defaultObjects(): PlacedObject[] {
     F('sofa', -2.8, 0, 3.55, 180),
     F('cushion', -3.45, 0.38, 3.3, 200, 0, '#a9b39a'),
     F('cushion', -2.15, 0.38, 3.3, 160, 0, '#b9826a'),
-    F('armchair', -1.35, 0, 2.95, -110),
+    F('armchair', -4.35, 0, 2.45, 100),
     F('sideTable', -4.45, 0, 3.6, 90),
     F('tableLamp', -4.45, 0.52, 3.6, 90),
     F('floorLamp', -4.45, 0, 4.5),
@@ -49,7 +49,7 @@ export function defaultObjects(): PlacedObject[] {
     F('console', -0.37, 0, 2.2, 90),
     F('mirror', -0.537, 1.5, 2.2, 90, 0),
     F('vase', -0.4, 0.78, 1.9, 0, 0),
-    F('coatStand', -0.2, 0, 4.6),
+    F('coatStand', -0.33, 0, 4.6, 100),
     F('rug', 0.4, 0, 2.6, 0, 2, '#b8a6a0'),
     F('pendant', 0.4, CEIL0, 2.6, 0, 0),
     // ---------------------------------------------------------------- cloakroom
@@ -120,7 +120,7 @@ export function defaultObjects(): PlacedObject[] {
     F('shower', -4.49, UP, 0.51, 0, 1),
     F('toilet', -4.4, UP, 1.4, 180),
     F('basin', -3.4, UP, 0.285, 0, 0),
-    F('mirror', -3.4, UP + 1.5, 0.063, 0, 1),
+    F('mirror', -3.4, UP + 1.7, 0.063, 0, 1),
     F('towelRail', -3.4, UP + 1.1, 1.737, 180, 0),
     // ---------------------------------------------------------------- bedroom 2
     F('bed', -2.51, UP, -2.6, -90, 1, '#9aabb5'),
@@ -153,7 +153,7 @@ export function defaultObjects(): PlacedObject[] {
     F('bedside', 3.55, UP, 1.26, 0, 1, '#f2f1ec'),
     F('desk', 2.76, UP, 2.4, 90, 0),
     F('officeChair', 3.3, UP, 2.4, -90, 0, '#b9826a'),
-    F('bookcase', 2.63, UP, 3.4, 90, 1, '#f2f1ec'),
+    F('bookcase', 2.63, UP, 3.47, 90, 1, '#f2f1ec'),
     F('curtains', 3.7, UP + 1.2, 4.937, 180, 0, '#e2c3b6'),
     F('pendant', 3.7, UP + CEIL0, 3.0, 0, 0),
   ];
