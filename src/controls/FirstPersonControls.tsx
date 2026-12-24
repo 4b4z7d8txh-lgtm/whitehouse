@@ -178,8 +178,8 @@ export function FirstPersonControls() {
 
     // Touch
     // Walk mode:  one finger drags the view the way the finger moves (drag left
-    //             to turn right, drag down to look up); two fingers slide up to
-    //             walk forward, down to walk back.
+    //             to turn right, drag down to look up); the stick in the lower left
+    //             corner walks (ui/Joystick).
     // Paint mode: with a brush-like tool one finger paints as it sweeps; with
     //             any other tool a tap acts and a drag looks. Two fingers always
     //             turn the view, and pinching resizes the brush.
@@ -193,9 +193,9 @@ export function FirstPersonControls() {
       role: Role;
       timer?: number;
     }
+    // `targetTouches` leaves out a thumb on the stick, so walking and looking work together.
     const touches = new Map<number, T>();
     let multi = false; // a two-finger gesture happened during this touch sequence
-    let walkY0 = 0;
     let cx0 = 0;
     let cy0 = 0;
     let pinch0 = 0;
@@ -222,45 +222,40 @@ export function FirstPersonControls() {
       for (const t of Array.from(e.changedTouches)) {
         const rec: T = { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: e.timeStamp, role: 'look' };
         touches.set(t.identifier, rec);
-        if (s.mode === 'paint' && STROKE_TOOLS.includes(s.tool) && e.touches.length === 1) {
+        if (s.mode === 'paint' && STROKE_TOOLS.includes(s.tool) && e.targetTouches.length === 1) {
           // paint as soon as the finger moves, or after a short still press —
           // the brief wait lets a second finger arrive for a two-finger turn
           rec.role = 'pending';
           rec.timer = window.setTimeout(() => startPaint(rec), 140);
         }
       }
-      if (e.touches.length >= 2) {
+      if (s.mode !== 'walk' && e.targetTouches.length >= 2) {
         multi = true;
         for (const tr of touches.values()) {
           clearTimeout(tr.timer);
           if (tr.role === 'paint') release();
           tr.role = 'look';
         }
-        [cx0, cy0] = centroid(e.touches);
-        walkY0 = cy0;
-        pinch0 = spread(e.touches);
+        [cx0, cy0] = centroid(e.targetTouches);
+        pinch0 = spread(e.targetTouches);
         size0 = s.brushSize;
       }
     };
     const onTouchMove = (e: TouchEvent) => {
       e.preventDefault();
       const s = st();
-      if (e.touches.length >= 2) {
-        const [cx, cy] = centroid(e.touches);
-        if (s.mode === 'walk') {
-          input.stick.set(0, THREE.MathUtils.clamp((cy - walkY0) / 70, -1, 1));
-        } else {
-          // two-finger drag turns the view, same direction as one-finger look
-          input.look.x -= ((cx - cx0) * TOUCH_SENS) / MOUSE_SENS;
-          input.look.y -= ((cy - cy0) * TOUCH_SENS) / MOUSE_SENS;
-          cx0 = cx;
-          cy0 = cy;
-          if (pinch0 > 0 && STROKE_TOOLS.includes(s.tool)) {
-            const k = spread(e.touches) / pinch0;
-            if (Math.abs(k - 1) > 0.12) s.set({ brushSize: THREE.MathUtils.clamp(size0 * k, 0.03, 0.6) });
-          }
+      if (multi && e.targetTouches.length >= 2) {
+        const [cx, cy] = centroid(e.targetTouches);
+        // two-finger drag turns the view, same direction as one-finger look
+        input.look.x -= ((cx - cx0) * TOUCH_SENS) / MOUSE_SENS;
+        input.look.y -= ((cy - cy0) * TOUCH_SENS) / MOUSE_SENS;
+        cx0 = cx;
+        cy0 = cy;
+        if (pinch0 > 0 && STROKE_TOOLS.includes(s.tool)) {
+          const k = spread(e.targetTouches) / pinch0;
+          if (Math.abs(k - 1) > 0.12) s.set({ brushSize: THREE.MathUtils.clamp(size0 * k, 0.03, 0.6) });
         }
-        for (const t of Array.from(e.touches)) {
+        for (const t of Array.from(e.targetTouches)) {
           const tr = touches.get(t.identifier);
           if (tr) {
             tr.x = t.clientX;
@@ -279,7 +274,8 @@ export function FirstPersonControls() {
         if (tr.role === 'pending' && Math.hypot(tr.x - tr.sx, tr.y - tr.sy) > 4) startPaint(tr);
         if (tr.role === 'paint') {
           input.pointer = ndc(t);
-        } else if (tr.role === 'look' && !multi) {
+        } else if (tr.role === 'look' && !multi && touches.keys().next().value === t.identifier) {
+          // a second finger resting on the room does not turn it twice as fast
           input.look.x -= (dx * TOUCH_SENS) / MOUSE_SENS;
           input.look.y -= (dy * TOUCH_SENS) / MOUSE_SENS;
         }
@@ -303,11 +299,8 @@ export function FirstPersonControls() {
           requestAnimationFrame(() => requestAnimationFrame(() => release()));
         }
       }
-      if (e.touches.length < 2) {
-        input.stick.set(0, 0);
-        pinch0 = 0;
-      }
-      if (e.touches.length === 0) multi = false;
+      if (e.targetTouches.length < 2) pinch0 = 0;
+      if (e.targetTouches.length === 0) multi = false;
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -422,7 +415,7 @@ export function FirstPersonControls() {
       }
       fwd.set(-Math.sin(rig.yaw), 0, -Math.cos(rig.yaw));
       right.set(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw));
-      const speed = k.has('ShiftLeft') || k.has('ShiftRight') ? RUN : WALK;
+      const speed = k.has('ShiftLeft') || k.has('ShiftRight') || input.hurry ? RUN : WALK;
       want.copy(fwd).multiplyScalar(mz * speed).addScaledVector(right, mx * speed);
       const accel = want.lengthSq() > 0.001 ? 6 : 9;
       rig.velocity.lerp(want, 1 - Math.exp(-dt * accel));

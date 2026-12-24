@@ -4,13 +4,19 @@ import { useAtelier } from '../store/useAtelierStore';
 import { Icon } from './Icons';
 
 const key = (k: string) => <kbd key={k}>{k}</kbd>;
-/** A hand moving over the glass: one or two fingertips and the way they slide. */
-const fingers = (n: 1 | 2, across: boolean) => (
+/** A fingertip on the glass, sliding across. */
+const swipe = (
   <svg viewBox="0 0 96 64" width="96" height="64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {(n === 1 ? [48] : [37, 59]).map((x) => (
-      <circle key={x} cx={x} cy="32" r="8" fill="currentColor" stroke="none" />
-    ))}
-    {across ? <path d="M30 32H12m6-6-6 6 6 6M66 32h18m-6-6 6 6-6 6" /> : <path d="M48 18V4m-6 6 6-6 6 6M48 46v14m-6-6 6 6 6-6" />}
+    <circle cx="48" cy="32" r="8" fill="currentColor" stroke="none" />
+    <path d="M30 32H12m6-6-6 6 6 6M66 32h18m-6-6 6 6-6 6" />
+  </svg>
+);
+/** The walking stick, pushed forward. */
+const stick = (
+  <svg viewBox="0 0 96 64" width="96" height="64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="48" cy="32" r="27" />
+    <circle cx="48" cy="23" r="11" fill="currentColor" stroke="none" />
+    <path d="M12 38v-14m-5 5 5-5 5 5M84 38v-14m-5 5 5-5 5 5" />
   </svg>
 );
 
@@ -18,26 +24,26 @@ const STEPS: { title: string; desk: string; touch: string; deskArt: ReactNode; t
   {
     title: 'Walk',
     desk: 'Use W A S D or the arrow keys to move through the house, and walk up the stairs to the bedrooms. Hold Shift to go faster. The room name at the top left opens the floor plan: click any room to go there.',
-    touch: 'Put two fingers on the screen and slide them up to walk forward, or down to step back. The room name at the top left opens the floor plan: tap any room to go there.',
+    touch: 'Push the stick at the bottom left to walk in any direction. Push it all the way to go faster. The room name at the top left opens the floor plan: tap any room to go there.',
     deskArt: (
       <span className="keys">
         {key('W')}
         <span>{['A', 'S', 'D'].map(key)}</span>
       </span>
     ),
-    touchArt: fingers(2, false),
+    touchArt: stick,
   },
   {
     title: 'Look around',
     desk: 'Click the room, then move the mouse to look around. Press Esc whenever you want the cursor back.',
-    touch: 'Drag with one finger to look around. The view follows your finger, like turning a photo.',
+    touch: 'Drag anywhere else on the room to look around, even while you walk. The view follows your finger, like turning a photo.',
     deskArt: (
       <svg viewBox="0 0 96 64" width="96" height="64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <rect x="36" y="12" width="24" height="40" rx="12" />
         <path d="M48 20v7M24 32H8m6-6-6 6 6 6M72 32h16m-6-6 6 6-6 6" />
       </svg>
     ),
-    touchArt: fingers(1, true),
+    touchArt: swipe,
   },
   {
     title: 'Paint and furnish',
@@ -68,7 +74,7 @@ export function Onboarding() {
   const s = STEPS[step];
   const last = step === STEPS.length - 1;
   return (
-    <div className="onboarding" role="dialog" aria-label={s.title}>
+    <div className={`onboarding ${touch ? 'over-stick' : ''}`} role="dialog" aria-label={s.title}>
       <div className="onb-body" key={step}>
         <div className="onb-art">{touch ? s.touchArt : s.deskArt}</div>
         <div>

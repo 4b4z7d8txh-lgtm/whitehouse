@@ -68,7 +68,7 @@ tools also recolour furniture in one tap.
 | | Desktop | Touch |
 |---|---|---|
 | Look | Click the room to capture the mouse, then move it | Drag one finger: the view follows your finger (drag left to turn right, drag down to look up) |
-| Walk | W A S D or arrow keys, Shift to walk faster; walk into the stairs to climb them | Walk mode: two fingers, slide up to go forward and down to go back |
+| Walk | W A S D or arrow keys, Shift to walk faster; walk into the stairs to climb them | Walk mode: the stick at the bottom left, in any direction; push it to the rim to walk faster. Drag with the other hand to look at the same time |
 | Go to a room | The room name at the top left | The room name at the top left |
 | Act (Paint / Furnish) | Click (hold and drag to paint) | Sweep one finger to paint; tap to fill, place or pick |
 | Tools | Tab, or the handle at the bottom | The handle at the bottom |

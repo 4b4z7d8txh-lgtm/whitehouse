@@ -1500,6 +1500,53 @@ input[type='range'].sky {
   }
 }
 
+/* ------------------------------------------------------------------ the walking stick on touch screens */
+
+.stick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(42vw, 380px);
+  height: min(46vh, 380px);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.stick {
+  position: absolute;
+  left: calc(84px + var(--safe-l));
+  top: calc(100% - 92px - var(--safe-b));
+  width: 116px;
+  height: 116px;
+  margin: -58px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  background: rgba(18, 20, 22, 0.34);
+  opacity: 0.8;
+  transition: opacity 0.2s;
+}
+
+.stick.on {
+  opacity: 1;
+  border-color: #fff;
+}
+
+.stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  margin: -25px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 8px rgba(18, 20, 22, 0.35);
+}
+
+.stick-zone.unseen .stick:not(.on) {
+  opacity: 0;
+}
+
 /* ------------------------------------------------------------------ notes laid over the room */
 
 .on-scene {
@@ -1660,6 +1707,11 @@ input[type='range'].sky {
   background: var(--white);
   box-shadow: var(--lift);
   animation: card 0.35s var(--ease) both;
+}
+
+/* the introduction sits above the stick it explains */
+.onboarding.over-stick {
+  bottom: calc(166px + var(--safe-b));
 }
 
 @keyframes card {
@@ -2444,6 +2496,12 @@ input[type='range'].sky {
   }
   .onboarding {
     bottom: calc(12px + var(--safe-b));
+  }
+  /* low screens: beside the stick instead */
+  .onboarding.over-stick {
+    left: calc(50% + 74px);
+    bottom: calc(12px + var(--safe-b));
+    width: min(480px, calc(100vw - 180px - var(--safe-l) - var(--safe-r)));
   }
   .plan {
     width: min(316px, calc(100dvh - 130px));

@@ -10,7 +10,10 @@ export const input = {
   released: false,
   /** Pointer in NDC for touch / unlocked mouse; null means screen centre. */
   pointer: null as THREE.Vector2 | null,
+  /** The on-screen stick: x to the right, y towards you, up to 1 long. */
   stick: new THREE.Vector2(),
+  /** The stick is pushed to its rim. */
+  hurry: false,
   look: new THREE.Vector2(),
   /** True once a system claimed the current press (e.g. started a stroke). */
   claimed: false,
