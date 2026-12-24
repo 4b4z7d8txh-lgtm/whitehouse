@@ -8,9 +8,9 @@ const REACH = 52;
 const DEAD = 0.12;
 
 /**
- * Walk mode on touch: a stick in the lower left corner. It centres itself wherever the thumb
- * lands in that corner; the further it is pushed the faster you walk, and at the rim you hurry.
- * The other hand stays free to look around.
+ * Walk mode on touch: a stick in the lower left corner. It never moves, and only a touch that
+ * lands on the circle itself takes hold of it; everything around it looks around the room.
+ * The further it is pushed the faster you walk, and at the rim you hurry.
  */
 export function Joystick() {
   const shown = useAtelier((s) => s.touch && s.phase === 'studio' && s.mode === 'walk' && !s.modal);
@@ -19,13 +19,11 @@ export function Joystick() {
 
 function Stick() {
   const focus = useAtelier((s) => s.focus);
-  const zone = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const el = zone.current!;
-    const b = base.current!;
+    const el = base.current!;
     let id: number | null = null;
     let ox = 0;
     let oy = 0;
@@ -41,8 +39,7 @@ function Stick() {
     };
     const end = () => {
       id = null;
-      b.classList.remove('on');
-      b.style.left = b.style.top = '';
+      el.classList.remove('on');
       push(0, 0);
     };
     const onDown = (e: PointerEvent) => {
@@ -50,20 +47,15 @@ function Stick() {
       e.preventDefault();
       id = e.pointerId;
       const r = el.getBoundingClientRect();
-      const inside = (v: number, size: number) => Math.max(REACH + 8, Math.min(size - REACH - 8, v));
-      const x = inside(e.clientX - r.left, r.width);
-      const y = inside(e.clientY - r.top, r.height);
-      ox = r.left + x;
-      oy = r.top + y;
-      b.style.left = `${x}px`;
-      b.style.top = `${y}px`;
-      b.classList.add('on');
+      ox = r.left + r.width / 2;
+      oy = r.top + r.height / 2;
+      el.classList.add('on');
       try {
         el.setPointerCapture(id);
       } catch {
         /* the finger has already left */
       }
-      push(0, 0);
+      push(e.clientX - ox, e.clientY - oy);
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerId === id) push(e.clientX - ox, e.clientY - oy);
@@ -89,10 +81,8 @@ function Stick() {
 
   return (
     // with the controls hidden the stick still works, and shows only while it is held
-    <div ref={zone} className={`stick-zone ${focus ? 'unseen' : ''}`} aria-hidden>
-      <div ref={base} className="stick">
-        <i ref={knob} />
-      </div>
+    <div ref={base} className={`stick ${focus ? 'unseen' : ''}`} aria-hidden>
+      <i ref={knob} />
     </div>
   );
 }
