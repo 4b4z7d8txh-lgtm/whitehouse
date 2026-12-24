@@ -11,18 +11,18 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import contactMeta from '../assets/light/contact.json';
 import contactUrl from '../assets/light/contact.webp?url';
 import gardenUrl from '../assets/light/garden.webp?url';
-import lightAUrl from '../assets/light/light-a.webp?url';
-import lightBUrl from '../assets/light/light-b.webp?url';
-import probesUrl from '../assets/light/probes.bin?url';
 import { LITE } from './device';
 import steepness from '../assets/tex/reliefs.json';
 import { setBake } from './roomlight';
+import { PLAN, type LayoutId } from '../scene/plan';
 import { setPhoto } from './textures';
 
 type Urls = Record<string, string>;
 const byName = (files: Urls) => new Map(Object.entries(files).map(([p, u]) => [p.slice(p.lastIndexOf('/') + 1, p.lastIndexOf('.')), u]));
 const MODELS = byName(import.meta.glob('../assets/models/*.glb', { query: '?url', import: 'default', eager: true }) as Urls);
 const PHOTOS = byName(import.meta.glob('../assets/tex/*.webp', { query: '?url', import: 'default', eager: true }) as Urls);
+
+const LIGHT = import.meta.glob('../assets/light/*/*.{webp,bin}', { query: '?url', import: 'default', eager: true }) as Urls;
 
 /** Shallow reliefs are stored steeper than they are, so none of their detail is lost. This returns the strength to use for the one that was meant. */
 export const reliefStrength = (name: string, strength = 1) => strength / ((steepness as Record<string, number>)[name] ?? 1);
@@ -175,6 +175,27 @@ export function useModels(keys: string[]) {
 
 // ---------------------------------------------------------------- everything
 
+/** Fetch the daylight traced for a layout. What comes back puts it to use, once that layout is the current plan. */
+export async function loadLight(id: LayoutId): Promise<() => void> {
+  const url = (file: string) => LIGHT[`../assets/light/${id}/${file}`];
+  const [bin, a, b] = await Promise.all([
+    fetch(url('probes.bin')).then((r) => {
+      if (!r.ok) throw new Error('The light of this layout could not be loaded');
+      return r.arrayBuffer();
+    }),
+    image(url('light-a.webp')),
+    image(url('light-b.webp')),
+  ]);
+  const plain = (i: HTMLImageElement) => {
+    const t = texture(i, false, false);
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearFilter;
+    t.anisotropy = 1;
+    return t;
+  };
+  return () => setBake(bin, plain(a), plain(b));
+}
+
 let loading: Promise<void> | null = null;
 let arrived = 0;
 let expected = 1;
@@ -213,16 +234,7 @@ export function loadAssets(pieces: string[]): Promise<void> {
       assets.maps.set('garden', t);
     }),
     image(contactUrl).then((i) => void assets.maps.set('contact', texture(i, false, false))),
-    Promise.all([fetch(probesUrl).then((r) => r.arrayBuffer()), image(lightAUrl), image(lightBUrl)]).then(([bin, a, b]) => {
-      const plain = (i: HTMLImageElement) => {
-        const t = texture(i, false, false);
-        t.generateMipmaps = false;
-        t.minFilter = THREE.LinearFilter;
-        t.anisotropy = 1;
-        return t;
-      };
-      setBake(bin, plain(a), plain(b));
-    }),
+    loadLight(PLAN.layout.id).then((use) => use()),
   ];
   expected = parts.length;
   loading = Promise.allSettled(parts.map(count)).then((all) => {

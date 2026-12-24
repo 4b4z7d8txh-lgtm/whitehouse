@@ -7,7 +7,7 @@ import cover from '../assets/cover.webp?url';
 import coverTall from '../assets/cover-tall.webp?url';
 import { useLoaded } from '../lib/assets';
 import { OBJECT_ORDER } from '../scene/Catalogue';
-import { ROOMS } from '../scene/plan';
+import { LAYOUTS, layoutById } from '../scene/layouts';
 import { captureThumb } from './actions';
 import { Icon, Mark } from './Icons';
 
@@ -16,15 +16,27 @@ export function TitleScreen({ restored }: { restored: boolean }) {
   const ready = useAtelier((s) => s.ready);
   const set = useAtelier((s) => s.set);
   const loaded = useLoaded();
-  const [leaving, setLeaving] = useState(false);
-  if (phase !== 'title' && !leaving) return null;
+  const begun = useAtelier((s) => s.begun);
+  const layout = useAtelier((s) => s.layout);
+  const [gone, setGone] = useState(phase !== 'title');
+  const leaving = phase !== 'title' && !gone;
+  // the picture steps aside however the house is entered: from here, or by choosing a layout
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => setGone(true), 1600);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  if (gone) return null;
   const open = ready && restored;
   const enter = () => {
     audio.init();
     audio.tick('select');
-    setLeaving(true);
     set({ phase: 'intro' });
-    setTimeout(() => setLeaving(false), 1600);
+  };
+  const choose = () => {
+    audio.init();
+    audio.tick('ui');
+    set({ modal: 'layout' });
   };
   return (
     <div className={`title ${phase !== 'title' ? 'out' : ''}`}>
@@ -39,12 +51,19 @@ export function TitleScreen({ restored }: { restored: boolean }) {
         </span>
         <h1>3D interior design studio</h1>
         <p>
-          Walk through a furnished two-storey house. Repaint any wall, change any floor and choose from {OBJECT_ORDER.length} pieces of furniture in {ROOMS.length} rooms.
+          Choose one of {LAYOUTS.length} house layouts, then walk through it. Repaint any wall, change any floor and choose from {OBJECT_ORDER.length} pieces of furniture.
         </p>
-        <button className="primary-btn enter" onClick={enter} disabled={!open}>
-          {open ? 'Enter the house' : `Preparing the house… ${Math.round((ready ? 1 : loaded * 0.95) * 100)}%`}
+        <button className="primary-btn enter" onClick={begun ? enter : choose} disabled={!open}>
+          {open ? (begun ? 'Enter the house' : 'Choose a layout') : `Preparing the house… ${Math.round((ready ? 1 : loaded * 0.95) * 100)}%`}
           {!open && <i style={{ transform: `scaleX(${ready ? 1 : loaded * 0.95})` }} />}
         </button>
+        {open && begun && (
+          <button className="title-second" onClick={choose}>
+            <Icon.layout />
+            Change the layout
+            <span>{layoutById(layout).name}</span>
+          </button>
+        )}
       </div>
       <p className="title-foot">Works offline. Your designs stay on this device.</p>
     </div>
@@ -204,7 +223,7 @@ export function Gallery() {
             <Icon.close />
           </button>
         </header>
-        <p className="note">Keep up to six versions of your house. Each one remembers every brushstroke, every piece of furniture and the light.</p>
+        <p className="note">Keep up to six versions of your house. Each one remembers the layout, every brushstroke, every piece of furniture and the light.</p>
         <div className="slots">
           {snaps.map((s, i) => (
             <div className={`slot ${s ? 'filled' : ''} ${busy === i ? 'busy' : ''}`} key={i}>

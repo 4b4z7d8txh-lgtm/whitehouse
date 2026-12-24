@@ -83,6 +83,17 @@ export function RoomFinder() {
               />
             </div>
           ))}
+          <button
+            role="menuitem"
+            className="ghost-btn rf-layout"
+            onClick={() => {
+              setOpen(false);
+              getState().set({ modal: 'layout' });
+            }}
+          >
+            <Icon.layout />
+            Change the layout
+          </button>
         </div>
       )}
     </div>

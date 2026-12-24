@@ -97,8 +97,30 @@ export interface Surface {
   bump: BumpKind;
   gpuDirty: boolean;
   saveDirty: boolean;
+  /** What the whole surface was last covered with; null while it has its original look. */
+  fill: Fill | null;
+  /** Brushwork lies on top of that. */
+  strokes: boolean;
+  /** When it was last painted; 0 for never. */
+  at: number;
   /** Its average colour changed, and with it the light it throws into the room. */
   colourDirty: boolean;
+}
+
+export interface Fill {
+  kind: TextureKind;
+  color: string;
+}
+
+/** What is remembered of a painted surface, so its look can be carried to another layout. */
+export interface Mark {
+  at: number;
+  fill: Fill | null;
+  strokes: boolean;
+  finish: FinishKind;
+  bump: BumpKind;
+  /** How the picture is laid out; kept only where there is brushwork to carry over. */
+  sheet?: { width: number; height: number; cells: Cell[] };
 }
 
 interface LookUniforms {
@@ -245,6 +267,9 @@ export function createSurface(spec: SurfaceSpec, pg: PaintableGeometry): Surface
     bump: '',
     gpuDirty: false,
     saveDirty: false,
+    fill: null,
+    strokes: false,
+    at: 0,
     colourDirty: true,
   };
   surfaces.set(spec.id, s);
@@ -252,6 +277,32 @@ export function createSurface(spec: SurfaceSpec, pg: PaintableGeometry): Surface
   s.saveDirty = false;
   return s;
 }
+
+/** Let go of every surface, to build the house again from another plan. Returns what frees their memory, for when nothing shows them any more. */
+export function clearSurfaces() {
+  const old = [...surfaces.values()];
+  const laid = [...reliefs.values()];
+  surfaces.clear();
+  reliefs.clear();
+  stroke = null;
+  return () => {
+    for (const s of old) {
+      s.texture.dispose();
+      s.material.dispose();
+      for (const c of [s.canvas, s.base, s.before]) if (c) c.width = c.height = 0;
+    }
+    for (const t of laid) t.dispose();
+  };
+}
+
+export const markOf = (s: Surface): Mark => ({
+  at: s.at,
+  fill: s.fill,
+  strokes: s.strokes,
+  finish: s.finish,
+  bump: s.bump,
+  ...(s.strokes ? { sheet: { width: s.width, height: s.height, cells: s.cells } } : {}),
+});
 
 export function setFinish(s: Surface, finish: FinishKind, bump: BumpKind) {
   s.finish = finish;
@@ -356,6 +407,9 @@ interface Stroke {
   surface: Surface;
   rect: [number, number, number, number] | null; // x0,y0,x1,y1
   label: string;
+  was: Pick<Surface, 'fill' | 'strokes'>;
+  /** Set when the stroke covers everything. */
+  fill?: Fill;
 }
 
 let stroke: Stroke | null = null;
@@ -366,7 +420,7 @@ export function beginStroke(s: Surface, label: string) {
   const b = ctx2d(s.before);
   b.clearRect(0, 0, s.before.width, s.before.height);
   b.drawImage(s.canvas, 0, 0);
-  stroke = { surface: s, rect: null, label };
+  stroke = { surface: s, rect: null, label, was: { fill: s.fill, strokes: s.strokes } };
 }
 
 export function activeStrokeSurface() {
@@ -389,7 +443,7 @@ function copyRect(src: HTMLCanvasElement, x: number, y: number, w: number, h: nu
 
 export function endStroke(extra?: { undo: () => void; redo: () => void }) {
   if (!stroke) return;
-  const { surface: s, rect, label } = stroke;
+  const { surface: s, rect, label, was, fill } = stroke;
   stroke = null;
   if (!rect && !extra) return;
   let before: HTMLCanvasElement | null = null;
@@ -408,7 +462,10 @@ export function endStroke(extra?: { undo: () => void; redo: () => void }) {
       after = copyRect(s.canvas, x, y, w, h);
     }
   }
-  const put = (c: HTMLCanvasElement | null) => {
+  const now = fill ? { fill, strokes: false } : { fill: was.fill, strokes: true };
+  Object.assign(s, now, { at: Date.now() });
+  const put = (c: HTMLCanvasElement | null, look: typeof was) => {
+    Object.assign(s, look, { at: Date.now() });
     if (!c) return;
     s.ctx.clearRect(x, y, c.width, c.height);
     s.ctx.drawImage(c, x, y);
@@ -419,11 +476,11 @@ export function endStroke(extra?: { undo: () => void; redo: () => void }) {
   history.push({
     label,
     undo: () => {
-      put(before);
+      put(before, was);
       extra?.undo();
     },
     redo: () => {
-      put(after);
+      put(after, now);
       extra?.redo();
     },
   });
@@ -569,6 +626,7 @@ export function fillSurface(
   fillPattern(s.ctx, kind, color, s.ppm, 0, 0, s.canvas.width, s.canvas.height);
   s.ctx.restore();
   grow(0, 0, s.canvas.width, s.canvas.height);
+  stroke!.fill = { kind, color };
   s.gpuDirty = true;
   let extra: { undo: () => void; redo: () => void } | undefined;
   finish ??= { finish: s.finish, bump: kind === 'solid' ? paintedOver(s.bump) : s.bump };
@@ -588,9 +646,87 @@ export function fillSurface(
 export function resetSurface(s: Surface) {
   paintBase(s.ctx, s.ppm, s.spec);
   setFinish(s, s.spec.finish, s.spec.bump);
+  Object.assign(s, { fill: null, strokes: false, at: 0 });
   s.gpuDirty = true;
   s.saveDirty = true;
   s.colourDirty = true;
+}
+
+/** Give a surface the look another one was painted with, brushwork aside. Not part of the history. */
+export function dressLike(s: Surface, m: Mark) {
+  if (m.fill) {
+    s.ctx.save();
+    s.ctx.globalCompositeOperation = 'copy';
+    fillPattern(s.ctx, m.fill.kind, m.fill.color, s.ppm, 0, 0, s.canvas.width, s.canvas.height);
+    s.ctx.restore();
+    setFinish(s, m.finish, m.bump);
+  } else resetSurface(s);
+  Object.assign(s, { fill: m.fill, strokes: false, at: m.at, gpuDirty: true, saveDirty: true, colourDirty: true });
+}
+
+/** A part of one picture that goes to a part of another, and the gaps in it (doors, windows) where no paint could reach. In metres. */
+export interface Patch {
+  from: Cell;
+  to: Cell;
+  gaps?: Cell[];
+}
+
+/** Lay brushwork from a surface of another layout over this one, each face stretched to the face that takes its place. */
+export function carryStrokes(s: Surface, img: ImageBitmap, sheet: { width: number; height: number }, patches: Patch[]) {
+  const kx = img.width / sheet.width;
+  const ky = img.height / sheet.height;
+  const c = makeCanvas(img.width, img.height);
+  const x = ctx2d(c);
+  x.drawImage(img, 0, 0);
+  for (const { from, gaps } of patches)
+    for (const g of gaps ?? []) {
+      // close a gap with the paint beside it, so an old doorway does not show on the new wall
+      const w = Math.max(2, Math.round(0.06 * kx));
+      const left = g.x - from.x > 0.12;
+      const at = left ? (g.x - 0.02) * kx - w : (g.x + g.w + 0.02) * kx;
+      x.drawImage(img, at, g.y * ky, w, g.h * ky, (g.x - 0.02) * kx, g.y * ky, (g.w + 0.04) * kx, g.h * ky);
+    }
+  for (const { from, to } of patches) s.ctx.drawImage(c, from.x * kx, from.y * ky, from.w * kx, from.h * ky, to.x * s.ppm - 1, to.y * s.ppm - 1, to.w * s.ppm + 2, to.h * s.ppm + 2);
+  c.width = c.height = 0;
+  Object.assign(s, { strokes: true, gpuDirty: true, saveDirty: true, colourDirty: true });
+}
+
+const glance = (c: HTMLCanvasElement) => {
+  const g = makeCanvas(48, 48);
+  const x = g.getContext('2d', { willReadFrequently: true })!;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(c, 0, 0, 48, 48);
+  return x.getImageData(0, 0, 48, 48).data;
+};
+const HEX = (v: number[]) => `#${v.map((n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0')).join('')}`;
+/** The most common value, less swayed by brushwork than an average. */
+const middle = (d: Uint8ClampedArray) => [0, 1, 2].map((k) => Array.from({ length: d.length / 4 }, (_, i) => d[i * 4 + k]).sort((a, b) => a - b)[d.length >> 3]);
+
+/** Work out what a surface was painted with, for designs saved before that was noted. */
+export function recognise(s: Surface, at: number) {
+  const [name, colour] = s.bump.replace('!', '').split(':');
+  const own = s.bump.endsWith('!') || !LOOKS[name]?.detail;
+  const kind: TextureKind = own ? 'solid' : LOOKS[name].detail!;
+  const seen = glance(s.canvas);
+  const want = middle(seen);
+  const test = makeCanvas(s.canvas.width, s.canvas.height);
+  const x = ctx2d(test);
+  let color = colour ?? HEX(want);
+  let off = Infinity;
+  for (let i = 0; i < 2; i++) {
+    x.clearRect(0, 0, test.width, test.height);
+    fillPattern(x, kind, color, s.ppm, 0, 0, test.width, test.height);
+    const got = glance(test);
+    let sum = 0;
+    for (let n = 0; n < seen.length; n++) if (n % 4 !== 3) sum += Math.abs(seen[n] - got[n]);
+    off = sum / (48 * 48 * 3);
+    if (colour || off < 1) break;
+    // patterns are a little darker or lighter than the colour they were laid in
+    const have = middle(got);
+    color = HEX([0, 1, 2].map((k) => (parseInt(color.slice(1 + k * 2, 3 + k * 2), 16) * want[k]) / Math.max(1, have[k])));
+  }
+  test.width = test.height = 0;
+  Object.assign(s, { fill: { kind, color }, strokes: off > 4, at });
 }
 
 export function loadSurfaceImage(s: Surface, img: CanvasImageSource) {

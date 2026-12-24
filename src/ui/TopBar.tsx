@@ -152,6 +152,10 @@ function Menu() {
               <span>Daylight</span>
               <Daylight />
             </div>
+            <button className="menu-item" onClick={then(() => set({ modal: 'layout' }))}>
+              <Icon.layout />
+              Change the layout
+            </button>
             <button className="menu-item to-tablet" onClick={then(() => set({ modal: 'gallery' }))}>
               <Icon.gallery />
               Saved versions

@@ -797,6 +797,10 @@ input[type='range'].sky {
   gap: 20px;
 }
 
+.rf-layout {
+  grid-column: 1 / -1;
+}
+
 .rf-floors {
   display: none;
 }
@@ -892,6 +896,24 @@ input[type='range'].sky {
 .fp-name.on {
   background: var(--blue);
   color: #fff;
+}
+
+/* plans to look at, not to tap */
+.plan.still {
+  width: 100%;
+}
+
+.plan.still .fp-room {
+  cursor: inherit;
+}
+
+.plan.small .fp-fine,
+.plan.small .fp-way {
+  stroke-width: 0.06;
+}
+
+.plan.small .fp-piece {
+  stroke-width: 0.06;
 }
 
 .fp-you circle {
@@ -1999,6 +2021,120 @@ input[type='range'].sky {
   padding: 16px 20px 20px;
 }
 
+/* ------------------------------------------------------------------ layouts */
+
+.layouts-back {
+  /* above the title screen too */
+  z-index: 59;
+  transition: background 0.25s;
+}
+
+.layouts-back.busy {
+  background: #1c1e20;
+}
+
+.layouts {
+  max-width: 1120px;
+  overflow: hidden;
+}
+
+.lp-body {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.lp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-right: 1px solid var(--line);
+}
+
+.lp-card {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: var(--r);
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.lp-card:hover:not(:disabled) {
+  background: var(--tile);
+}
+
+.lp-card.on {
+  background: var(--blue-soft);
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+
+.lp-card strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lp-card em {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.lp-show {
+  padding: 16px 20px 20px;
+}
+
+.lp-about,
+.lp-floors {
+  display: none;
+}
+
+.lp-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.lp-plans figure {
+  /* as large as the window allows */
+  width: min(100%, calc(100dvh - 260px));
+  margin: 0;
+}
+
+.lp-plans figcaption {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.lp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.lp-foot p {
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.lp-foot .primary-btn {
+  flex: none;
+  min-width: 190px;
+  min-height: 44px;
+}
+
 /* ------------------------------------------------------------------ title */
 
 .title {
@@ -2087,6 +2223,25 @@ input[type='range'].sky {
 .enter:disabled {
   background: rgba(255, 255, 255, 0.92);
   color: var(--ink);
+}
+
+.title-second {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 10px;
+  font-weight: 600;
+}
+
+.title-second:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.title-second span {
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .enter i {
@@ -2261,7 +2416,117 @@ input[type='range'].sky {
   }
 }
 
+/* narrow screens: the choices in a row on top, then one floor at a time */
+@media (max-width: 899px) {
+  .lp-body {
+    display: block;
+  }
+  .lp-list {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-right: 0;
+    padding: 8px;
+  }
+  .lp-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 6px;
+    text-align: center;
+  }
+  .lp-card span {
+    display: block;
+    margin-top: 4px;
+  }
+  .lp-card strong {
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  .lp-card em {
+    display: none;
+  }
+  .lp-about {
+    display: block;
+    margin: 0 0 12px;
+    font-size: 15px;
+    text-wrap: pretty;
+  }
+  .lp-show {
+    padding: 8px 16px 16px;
+  }
+}
+
+/* a phone on its side: the choices beside the plans, which scroll */
+@media (max-height: 500px) and (min-width: 640px) {
+  .lp-body {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .lp-list {
+    display: flex;
+    overflow-y: auto;
+  }
+  .lp-card {
+    display: grid;
+    flex: none;
+    grid-template-columns: 52px 1fr;
+    gap: 10px;
+    text-align: left;
+  }
+  .lp-show {
+    overflow-y: auto;
+  }
+  .lp-plans figure {
+    width: 100%;
+  }
+  .lp-foot {
+    padding: 8px 16px;
+  }
+}
+
 @media (max-width: 639px) {
+  .layouts-back {
+    padding: calc(8px + var(--safe-t)) 8px calc(8px + var(--safe-b));
+  }
+  .lp-floors {
+    display: flex;
+    margin-bottom: 10px;
+  }
+  .lp-plans {
+    display: block;
+  }
+  .lp-plans figure {
+    display: none;
+    /* the whole floor in view above the button */
+    width: clamp(230px, calc(100dvh - 430px), 100%);
+    margin: 0 auto;
+  }
+  .lp-plans figure.on {
+    display: block;
+  }
+  .lp-plans figcaption {
+    display: none;
+  }
+  .lp-foot {
+    display: block;
+    padding: 12px 16px;
+  }
+  .lp-foot p {
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .lp-foot .primary-btn {
+    width: 100%;
+  }
+  @media (max-height: 760px) {
+    .lp-foot p:not(.failed) {
+      display: none;
+    }
+    .lp-plans figure {
+      width: clamp(230px, calc(100dvh - 390px), 100%);
+    }
+  }
   .from-tablet {
     display: none !important;
   }

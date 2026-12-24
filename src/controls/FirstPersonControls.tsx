@@ -35,10 +35,18 @@ export const introPlan = {
   then: null as null | { position: THREE.Vector3; yaw: number; pitch: number },
 };
 
-const START_V = new THREE.Vector3(START.x, START.y, START.z);
-rig.position.copy(START_V);
+const startV = () => new THREE.Vector3(START.x, START.y, START.z);
+rig.position.copy(startV());
 rig.yaw = 0;
 rig.pitch = -0.02;
+
+/** Glide to the usual place in the hall of the current plan. */
+export function introToHall() {
+  introPlan.to.set(ARRIVE.x, ARRIVE.y, ARRIVE.z);
+  introPlan.yaw = ARRIVE.yaw;
+  introPlan.pitch = -0.04;
+  introPlan.then = null;
+}
 
 function collide(p: THREE.Vector3, level: 0 | 1) {
   const m = T / 2 + RADIUS;
@@ -78,7 +86,7 @@ export function FirstPersonControls() {
   const { camera, gl } = useThree();
   const phase = useAtelier((s) => s.phase);
   const introT = useRef(0);
-  const introFrom = useRef({ pos: START_V.clone(), yaw: 0, pitch: -0.02 });
+  const introFrom = useRef({ pos: startV(), yaw: 0, pitch: -0.02 });
 
   // ---------------------------------------------------------------- pointer, keys, touch
   useEffect(() => {
@@ -350,8 +358,8 @@ export function FirstPersonControls() {
   useEffect(() => {
     if (phase === 'intro') {
       introT.current = 0;
-      introFrom.current = { pos: START_V.clone(), yaw: 0, pitch: -0.02 };
-      rig.position.copy(START_V);
+      introFrom.current = { pos: startV(), yaw: 0, pitch: -0.02 };
+      rig.position.set(START.x, START.y, START.z);
       rig.yaw = 0;
       rig.pitch = -0.02;
     }
@@ -368,7 +376,7 @@ export function FirstPersonControls() {
     if (s.phase === 'title') {
       // a slow, breathing establishing view from the doorway
       const t = performance.now() / 1000;
-      rig.position.copy(START_V);
+      rig.position.set(START.x, START.y, START.z);
       rig.yaw = Math.sin(t * 0.08) * 0.05;
       rig.pitch = -0.02 + Math.sin(t * 0.11) * 0.01;
     } else if (s.phase === 'intro') {

@@ -6,17 +6,29 @@ inside it, with models of real furniture, detailed materials and traced daylight
 
 **The house**
 
-- Ground floor: entrance hall with the staircase, cloakroom, open-plan kitchen-diner,
-  living room and utility room.
-- First floor: landing, four bedrooms (the main bedroom has an en-suite shower room)
-  and a family bathroom.
+Choose one of four layouts before you go in, seen from above with your furniture in it:
+
+- **Family House:** a kitchen-diner across the back, a separate living room, four bedrooms.
+- **Open Plan:** one large space for cooking, eating and sitting, a study, three bedrooms
+  and a dressing room.
+- **Central Hall:** rooms on both sides of the hall, with a separate dining room and a study;
+  four bedrooms.
+- **Side Hall:** the stairs run up one side, leaving two wide rooms downstairs; four bedrooms.
+
+All have a cloakroom, a utility room, a family bathroom and an en-suite shower room.
+
+You can change the layout at any time: open the room name at the top left, then **Change the
+layout**, or use the settings menu. Furniture, wall colours, floors and brushwork come along.
+Each piece goes to the matching room, clear of doors, windows and stairs, and the few that do
+not fit go to another room. Change back and everything stands where you left it. A saved
+version reopens in the layout it was made in. Undo starts afresh after a change of layout.
 
 Every room starts furnished. The room name at the top left shows where you are; tap it
 for the floor plan and jump straight to any room.
 
 Built with Vite, React, TypeScript, Three.js, React Three Fiber, Drei,
 postprocessing and Zustand. Models, textures and daylight ship with the app (about
-25 MB); sounds are generated in code. The app talks to no other server, and all data
+30 MB); sounds are generated in code. The app talks to no other server, and all data
 stays in the browser's IndexedDB.
 
 ## Run
@@ -90,10 +102,14 @@ Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser 
 
 ## How it works
 
-- **The plan.** `src/scene/plan.ts` describes both floors as rooms made of rectangles
-  on a 10 cm grid, plus the doors, windows and stairs. Wall faces, skirting, door
-  linings, walking colliders and the "go to room" spots are all generated from it, so
-  changing the layout means editing that one file.
+- **The plan.** `src/scene/layouts.ts` describes each layout as rooms made of rectangles
+  on a 10 cm grid, plus the doors, windows and stairs. `src/scene/plan.ts` generates wall
+  faces, skirting, door linings, walking colliders and the "go to room" spots from the
+  chosen one. The outer walls, roof and garden are the same for all.
+- **Changing the layout.** `src/scene/arrange.ts` moves the furniture: pieces that belong
+  together (a bed and its bedside tables, a run of kitchen units) move as one and find a
+  free place in the matching room. `src/systems/layout.ts` rebuilds the house and paints it
+  again from a note of what each surface was last painted with; rooms are matched by id.
 - **Surfaces.** Each room's walls, floor and ceiling are paintable surfaces, as are the
   skirting boards, doors, door frames, window frames, front door, staircase and
   banisters. Each is a separate mesh with its own offscreen canvas as its albedo map.
@@ -136,7 +152,10 @@ Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser 
 
 ```
 src/App.tsx                     canvas, UI layer, restore/autosave wiring
-src/scene/plan.ts               the house plan: rooms, doors, windows, stairs, colliders
+src/scene/layouts.ts            the four layouts: rooms, doors, windows, stairs
+src/scene/plan.ts               walls, colliders and openings made from a layout
+src/scene/arrange.ts            finds a place for the furniture in another layout
+src/systems/layout.ts           changes the layout and carries the paint across
 src/scene/House.tsx             walls, floors, ceilings, doors, windows, stairs, exterior
 src/scene/mouldings.ts          skirting, architrave, panel and banister profiles
 src/scene/Fittings.tsx          door handles, hinges, window catches, switches, sockets
@@ -156,6 +175,7 @@ src/ui/ObjectInspector.tsx      move, turn, resize, restyle, recolour, remove fu
 src/ui/SurfacePanel.tsx         recolour a whole wall, floor or ceiling
 src/ui/RoomFinder.tsx           current room and "go to room"
 src/ui/FloorPlan.tsx            the floor plan
+src/ui/LayoutPicker.tsx         choosing a layout
 src/ui/MaterialInspector.tsx    colour palette, custom colour, textures, finish
 src/ui/MaterialBall.tsx         the material preview
 src/ui/Onboarding.tsx           Walk / Look / Decorate first-run cards
@@ -167,8 +187,8 @@ src/lib/storage.ts              IndexedDB persistence and snapshots
 tools/studio/                   the scripts that made the models, textures and light
 ```
 
-**Changing the plan:** the walls, doors and colliders follow `plan.ts` at once, but the
-traced daylight does not. Run the light scripts again afterwards (`tools/studio/README.md`).
+**Changing the plan:** the walls, doors and colliders follow `layouts.ts` at once, but the
+traced daylight does not. Run the light scripts again for that layout afterwards (`tools/studio/README.md`).
 
 ## Known limitations
 

@@ -6,13 +6,14 @@ embreex, and for the `.mjs` files `playwright`, `sharp`, `meshoptimizer` and
 `@gltf-transform`. Working files are written beside the scripts and are not committed.
 
 **Light** (`light/`). Run this again whenever walls, doors, windows or stairs move in
-`src/scene/plan.ts`: the app keeps the old light until then.
+`src/scene/layouts.ts`, for each layout that changed: the app keeps the old light until then.
 
-1. `export.mjs` reads the house from the running dev server into `shell.json`
-2. `light.py`, then `gather.py`, trace the sky and the sun at three times of day
-3. `finish.py` writes the picture for walls, floors and ceilings, and light in the air for furniture
-4. `match.py` makes furniture and trim agree with the wall beside them
-5. Save `light_a.png` and `light_b.png` as lossless WebP in `src/assets/light`, with `light.json` and `probes.bin`
+1. For a new layout, `node blank.mjs <layout>` first writes stand-in light so the app can start
+2. `node export.mjs <layout>` reads the house from the running dev server into `shell.json`
+3. `light.py`, then `gather.py`, trace the sky and the sun at three times of day
+4. `finish.py` writes the picture for walls, floors and ceilings, and light in the air for furniture
+5. `match.py` makes furniture and trim agree with the wall beside them
+6. Save `light_a.png` and `light_b.png` as lossless WebP in `src/assets/light/<layout>`, with `light.json` and `probes.bin`
 
 `contact.py` works out the shade each piece throws on the floor.
 

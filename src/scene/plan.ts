@@ -1,22 +1,14 @@
 /**
- * The house plan: two floors of rooms drawn as rectangles on a 10 cm grid.
- * Wall faces, skirting, colliders and door positions are all derived from it,
- * so the plan below is the single place that decides the layout.
+ * The house as it stands: everything that follows from the chosen layout.
+ * Wall faces, skirting, colliders and door positions are all derived from its
+ * rooms and openings, so `layouts.ts` is the single place that decides a plan.
  *
- *  Ground floor                       First floor
- *  ┌────────────────────────┐        ┌────────┬───────┬──────────┐
- *  │                        │        │ Bed 2  │ Bath  │  Bed 3   │
- *  │     Kitchen-Diner      │        │        ├───────┴──┬       │
- *  │                  ┌─────┤        │        │ Landing  │       │
- *  ├──────────┬───────┤Util.│        ├──┬─────┴──┐  ░░  ├───────┤
- *  │  Living  │ Hall ░│     │        │En│ Bed 1  │  ░░  │ Bed 4 │
- *  │   room   │      ░├─────┤        │  │        │  ░░  │       │
- *  │          │      ░│Cloak│        │           │      │       │
- *  └──────────┴──▮────┴─────┘        └───────────┴──────┴───────┘
- *              front door             ░ = staircase / stairwell
+ * `planOf` works out any layout; `setPlan` makes one the current house. The names
+ * exported below (`ROOMS`, `FACES`, …) always speak of the current one.
  */
-import type { TextureKind } from '../lib/palette';
-import type { FinishKind } from '../lib/palette';
+import { layoutById, LAYOUTS, type Layout, type LayoutId, type Opening, type RoomDef, type StairDef } from './layouts';
+
+export type { Layout, LayoutId, Opening, OpeningKind, Rect, RoomDef } from './layouts';
 
 export const T = 0.12; // interior wall thickness
 export const OUTER = 0.3; // exterior wall: inner face → outside render
@@ -25,172 +17,8 @@ export const CEIL = 2.6; // floor to ceiling
 export const EYE = 1.6;
 export const BOUNDS = { x0: -5, x1: 5, z0: -5, z1: 5 };
 
-export interface Rect {
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
-}
-
-export interface RoomDef {
-  id: string;
-  name: string;
-  level: 0 | 1;
-  rects: Rect[];
-  floor: { kind: TextureKind; color: string; finish: FinishKind };
-  wall: string;
-  /** Rectangles without ceiling (ground) or floor (upstairs): the stairwell. */
-  hole?: Rect;
-}
-
-export const STAIRS = { x0: 1.4, x1: 2.4, zBottom: 4.1, zTop: 0.6, steps: 14 };
-const WELL: Rect = { x0: STAIRS.x0, z0: STAIRS.zTop, x1: STAIRS.x1, z1: STAIRS.zBottom };
-
-const OAK = { kind: 'oak' as const, color: '#b48e68', finish: 'satin' as const };
-const CARPET = { kind: 'sisal' as const, color: '#cfc3ad', finish: 'matte' as const };
-const TILE = { kind: 'travertine' as const, color: '#d9ccb6', finish: 'satin' as const };
-const WHITE = '#efebe3';
-
-export const ROOMS: RoomDef[] = [
-  // ---------------------------------------------------------------- ground
-  { id: 'hall', name: 'Entrance Hall', level: 0, rects: [{ x0: -0.6, z0: 0.6, x1: 2.4, z1: 5 }], floor: { kind: 'herringbone', color: '#b48e68', finish: 'satin' }, wall: WHITE, hole: WELL },
-  { id: 'living', name: 'Living Room', level: 0, rects: [{ x0: -5, z0: 0.6, x1: -0.6, z1: 5 }], floor: OAK, wall: '#ece5d8' },
-  { id: 'cloak', name: 'Cloakroom', level: 0, rects: [{ x0: 2.4, z0: 3.2, x1: 5, z1: 5 }], floor: TILE, wall: WHITE },
-  { id: 'utility', name: 'Utility Room', level: 0, rects: [{ x0: 2.4, z0: -0.4, x1: 5, z1: 3.2 }], floor: { kind: 'concrete', color: '#b0aca4', finish: 'satin' }, wall: WHITE },
-  {
-    id: 'kitchen',
-    name: 'Kitchen-Diner',
-    level: 0,
-    rects: [
-      { x0: -5, z0: -5, x1: 2.4, z1: 0.6 },
-      { x0: 2.4, z0: -5, x1: 5, z1: -0.4 },
-    ],
-    floor: { kind: 'oak', color: '#d2b28c', finish: 'satin' },
-    wall: WHITE,
-  },
-  // ---------------------------------------------------------------- first floor
-  {
-    id: 'landing',
-    name: 'Landing',
-    level: 1,
-    rects: [
-      { x0: -1.4, z0: -1, x1: 0.4, z1: 0 },
-      { x0: 0.4, z0: -1, x1: 2.4, z1: 5 },
-    ],
-    floor: CARPET,
-    wall: WHITE,
-    hole: WELL,
-  },
-  {
-    id: 'bed1',
-    name: 'Main Bedroom',
-    level: 1,
-    rects: [
-      { x0: -2.6, z0: 0, x1: 0.4, z1: 1.8 },
-      { x0: -5, z0: 1.8, x1: 0.4, z1: 5 },
-    ],
-    floor: CARPET,
-    wall: '#e3d9c6',
-  },
-  { id: 'ensuite', name: 'En-suite Shower Room', level: 1, rects: [{ x0: -5, z0: 0, x1: -2.6, z1: 1.8 }], floor: TILE, wall: WHITE },
-  { id: 'bed2', name: 'Bedroom 2', level: 1, rects: [{ x0: -5, z0: -5, x1: -1.4, z1: 0 }], floor: CARPET, wall: '#dfe6e6' },
-  { id: 'bath', name: 'Family Bathroom', level: 1, rects: [{ x0: -1.4, z0: -5, x1: 1.2, z1: -1 }], floor: TILE, wall: WHITE },
-  {
-    id: 'bed3',
-    name: 'Bedroom 3',
-    level: 1,
-    rects: [
-      { x0: 1.2, z0: -5, x1: 5, z1: -1 },
-      { x0: 2.4, z0: -1, x1: 5, z1: 1 },
-    ],
-    floor: CARPET,
-    wall: '#e6e2d3',
-  },
-  { id: 'bed4', name: 'Bedroom 4', level: 1, rects: [{ x0: 2.4, z0: 1, x1: 5, z1: 5 }], floor: CARPET, wall: '#efe4dc' },
-];
-
-export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
-
 /** Height of the walls drawn for a room (the hall rises to the slab so the stairwell has no gap). */
 export const wallHeight = (r: RoomDef) => (r.id === 'hall' ? LEVEL_H : CEIL);
-
-// ---------------------------------------------------------------- openings
-
-export type OpeningKind = 'door' | 'arch' | 'front' | 'window';
-
-export interface Opening {
-  level: 0 | 1;
-  /** 'x': the wall runs along z at x = at. 'z': the wall runs along x at z = at. */
-  axis: 'x' | 'z';
-  at: number;
-  from: number;
-  to: number;
-  kind: OpeningKind;
-  /** Bottom and top of the opening above its floor. */
-  y0: number;
-  y1: number;
-  /** Doors: which side the leaf swings into (+1 = toward larger coordinate). */
-  swing?: 1 | -1;
-}
-
-const door = (level: 0 | 1, axis: 'x' | 'z', at: number, from: number, to: number, swing: 1 | -1): Opening => ({
-  level,
-  axis,
-  at,
-  from,
-  to,
-  kind: 'door',
-  y0: 0,
-  y1: 2.05,
-  swing,
-});
-const win = (level: 0 | 1, axis: 'x' | 'z', at: number, from: number, to: number, y0 = 0.85, y1 = 2.2): Opening => ({
-  level,
-  axis,
-  at,
-  from,
-  to,
-  kind: 'window',
-  y0,
-  y1,
-});
-
-export const OPENINGS: Opening[] = [
-  // ground
-  { level: 0, axis: 'z', at: 5, from: 0, to: 1, kind: 'front', y0: 0, y1: 2.1, swing: -1 },
-  door(0, 'x', -0.6, 3.3, 4.15, -1), // living room
-  { level: 0, axis: 'z', at: 0.6, from: -0.3, to: 1.1, kind: 'arch', y0: 0, y1: 2.15 }, // hall → kitchen
-  door(0, 'x', 2.4, 4.15, 4.9, 1), // cloakroom
-  door(0, 'z', -0.4, 2.9, 3.75, 1), // utility
-  win(0, 'z', -5, -4.3, -2.5), // kitchen dining window
-  win(0, 'z', -5, -1.3, 1.7, 0.03, 2.2), // garden doors
-  win(0, 'z', -5, 3, 4.3, 1.05, 2.2), // over the sink
-  win(0, 'x', 5, -3.9, -2.4, 1.05, 2.2),
-  win(0, 'x', -5, -3.4, -1.6),
-  win(0, 'x', 5, 0.6, 1.7, 1.05, 2.2), // utility
-  win(0, 'x', 5, 3.8, 4.4, 1.35, 2.1), // cloakroom
-  win(0, 'z', 5, -4.2, -1.6, 0.6, 2.2), // living room bay
-  win(0, 'x', -5, 1.9, 3.4),
-  win(0, 'z', 5, -0.45, -0.1, 0.3, 2.1), // hall side light
-  // first floor
-  door(1, 'z', 0, -0.5, 0.3, 1), // main bedroom
-  door(1, 'x', -2.6, 0.7, 1.4, -1), // en-suite
-  door(1, 'x', -1.4, -0.9, -0.1, -1), // bedroom 2
-  door(1, 'z', -1, -0.9, -0.1, -1), // bathroom
-  door(1, 'x', 2.4, -0.85, -0.05, 1), // bedroom 3
-  door(1, 'x', 2.4, 4.15, 4.9, 1), // bedroom 4
-  win(1, 'z', 5, -4, -1.5),
-  win(1, 'x', -5, 2.7, 3.9),
-  win(1, 'x', -5, 0.5, 1.2, 1.35, 2.1), // en-suite
-  win(1, 'z', -5, -4.1, -2.4),
-  win(1, 'x', -5, -3.4, -2.2),
-  win(1, 'z', -5, -0.6, 0.4, 1.2, 2.1), // bathroom
-  win(1, 'z', -5, 2, 3.8),
-  win(1, 'x', 5, -2.6, -1.3),
-  win(1, 'z', 5, 3, 4.4),
-  win(1, 'x', 5, 2.4, 3.6),
-  win(1, 'z', 5, 0.6, 1.3, 1, 2.1), // landing
-];
 
 export const isPassage = (o: Opening) => o.kind !== 'window';
 
@@ -201,9 +29,10 @@ const NX = Math.round((BOUNDS.x1 - BOUNDS.x0) / G);
 const NZ = Math.round((BOUNDS.z1 - BOUNDS.z0) / G);
 const r1 = (v: number) => Math.round(v * 1000) / 1000;
 
-function grid(level: 0 | 1) {
+type Grid = (i: number, j: number) => string | null;
+function grid(rooms: RoomDef[], level: 0 | 1): Grid {
   const ids: (string | null)[] = new Array(NX * NZ).fill(null);
-  for (const room of ROOMS) {
+  for (const room of rooms) {
     if (room.level !== level) continue;
     for (const r of room.rects) {
       for (let i = Math.round((r.x0 - BOUNDS.x0) / G); i < Math.round((r.x1 - BOUNDS.x0) / G); i++) {
@@ -212,13 +41,6 @@ function grid(level: 0 | 1) {
     }
   }
   return (i: number, j: number) => (i < 0 || j < 0 || i >= NX || j >= NZ ? null : ids[j * NX + i]);
-}
-
-const GRIDS = [grid(0), grid(1)];
-
-export function roomAt(x: number, z: number, level: 0 | 1): RoomDef | null {
-  const id = GRIDS[level](Math.floor((x - BOUNDS.x0) / G), Math.floor((z - BOUNDS.z0) / G));
-  return id ? ROOM_BY_ID.get(id)! : null;
 }
 
 // ---------------------------------------------------------------- wall faces
@@ -242,8 +64,7 @@ export interface Face {
  * that room gets a wall face. Faces are shortened at inside corners and
  * stretched at outside corners so neighbouring faces meet cleanly.
  */
-function buildFaces(level: 0 | 1): Face[] {
-  const id = GRIDS[level];
+function buildFaces(id: Grid, level: 0 | 1): Face[] {
   const out: Face[] = [];
   // axis 'x': vertical lines x = i, cells along j
   for (let i = 0; i <= NX; i++) {
@@ -322,27 +143,6 @@ function buildFaces(level: 0 | 1): Face[] {
   return out;
 }
 
-export const FACES: Face[] = [...buildFaces(0), ...buildFaces(1)];
-
-export function openingsOn(f: { level: 0 | 1; axis: 'x' | 'z'; line: number; s0: number; s1: number }) {
-  return OPENINGS.filter((o) => o.level === f.level && o.axis === f.axis && Math.abs(o.at - f.line) < 0.01 && o.to > f.s0 && o.from < f.s1);
-}
-
-/** Nearest wall face in front of a point (on the same floor), for snapping furniture. */
-export function nearestFace(x: number, z: number, level: 0 | 1) {
-  let best: { face: Face; dist: number } | null = null;
-  for (const f of FACES) {
-    if (f.level !== level) continue;
-    const along = f.axis === 'x' ? z : x;
-    if (along < f.s0 || along > f.s1) continue;
-    // n is the way the face looks, into its room
-    const d = ((f.axis === 'x' ? x : z) - f.c) * f.n;
-    if (d < -0.05) continue;
-    if (!best || d < best.dist) best = { face: f, dist: d };
-  }
-  return best;
-}
-
 /** Direction (unit, in the floor plane) a face looks into its room. */
 export function faceInward(f: Face): [number, number] {
   return f.axis === 'x' ? [f.n, 0] : [0, f.n];
@@ -359,11 +159,10 @@ export interface Box2 {
   level?: 0 | 1;
 }
 
-function buildColliders(level: 0 | 1): Box2[] {
-  const id = GRIDS[level];
+function buildColliders(id: Grid, openings: Opening[], level: 0 | 1): Box2[] {
   const out: Box2[] = [];
   const cut = (axis: 'x' | 'z', line: number, a: number, b: number) => {
-    const ops = OPENINGS.filter((o) => o.level === level && o.axis === axis && Math.abs(o.at - line) < 0.01 && isPassage(o)).sort((p, q) => p.from - q.from);
+    const ops = openings.filter((o) => o.level === level && o.axis === axis && Math.abs(o.at - line) < 0.01 && isPassage(o)).sort((p, q) => p.from - q.from);
     let s = a;
     const push = (u: number, v: number) => {
       if (v - u < 0.01) return;
@@ -405,13 +204,113 @@ function buildColliders(level: 0 | 1): Box2[] {
   return out;
 }
 
-export const STATIC_COLLIDERS: Box2[] = [
-  ...buildColliders(0),
-  ...buildColliders(1),
-  // the open side of the staircase, and the balustrade round the stairwell
-  { x0: STAIRS.x0 - 0.05, x1: STAIRS.x0 + 0.03, z0: STAIRS.zTop, z1: STAIRS.zBottom },
-  { x0: STAIRS.x0, x1: STAIRS.x1, z0: STAIRS.zBottom - 0.03, z1: STAIRS.zBottom + 0.05, level: 1 },
-];
+// ---------------------------------------------------------------- a whole plan
+
+type Wall = { level: 0 | 1; axis: 'x' | 'z'; line: number; s0: number; s1: number };
+
+export interface Plan {
+  layout: Layout;
+  rooms: RoomDef[];
+  room: Map<string, RoomDef>;
+  openings: Opening[];
+  stairs: StairDef;
+  faces: Face[];
+  colliders: Box2[];
+  roomAt: (x: number, z: number, level: 0 | 1) => RoomDef | null;
+  openingsOn: (f: Wall) => Opening[];
+}
+
+function build(layout: Layout): Plan {
+  const { rooms, openings, stairs } = layout;
+  const grids = [grid(rooms, 0), grid(rooms, 1)];
+  const room = new Map(rooms.map((r) => [r.id, r]));
+  const { x0, x1, zTop, zBottom, open } = stairs;
+  const edge = open < 0 ? x0 : x1;
+  return {
+    layout,
+    rooms,
+    room,
+    openings,
+    stairs,
+    faces: [...buildFaces(grids[0], 0), ...buildFaces(grids[1], 1)],
+    colliders: [
+      ...buildColliders(grids[0], openings, 0),
+      ...buildColliders(grids[1], openings, 1),
+      // the open side of the staircase, and the balustrade round the stairwell
+      { x0: edge - (open < 0 ? 0.05 : 0.03), x1: edge + (open < 0 ? 0.03 : 0.05), z0: zTop, z1: zBottom },
+      { x0, x1, z0: zBottom - 0.03, z1: zBottom + 0.05, level: 1 },
+      // the back of the stairs, where there is room to walk behind them
+      { x0, x1, z0: zTop - 0.05, z1: zTop + 0.03, level: 0 },
+    ],
+    roomAt: (x, z, level) => {
+      const id = grids[level](Math.floor((x - BOUNDS.x0) / G), Math.floor((z - BOUNDS.z0) / G));
+      return id ? room.get(id)! : null;
+    },
+    openingsOn: (f) => openings.filter((o) => o.level === f.level && o.axis === f.axis && Math.abs(o.at - f.line) < 0.01 && o.to > f.s0 && o.from < f.s1),
+  };
+}
+
+/** The openings in a wall face, measured along it from its middle, as seen from inside the room. */
+export function holesIn(plan: Plan, f: Face) {
+  const mid = (f.s0 + f.s1) / 2;
+  const sign = f.axis === 'x' ? -f.n : f.n;
+  return plan.openingsOn(f).map((o) => {
+    const a = (o.from - mid) * sign;
+    const b = (o.to - mid) * sign;
+    return { u0: Math.min(a, b), u1: Math.max(a, b), y0: o.y0, y1: o.y1 };
+  });
+}
+
+const plans = new Map<string, Plan>();
+export function planOf(id: LayoutId): Plan {
+  let p = plans.get(id);
+  if (!p) plans.set(id, (p = build(layoutById(id))));
+  return p;
+}
+
+/** Outside the front door, facing it, and a step inside the hall. */
+const arrival = (p: Plan) => {
+  const f = p.openings.find((o) => o.kind === 'front')!;
+  const x = (f.from + f.to) / 2;
+  return { start: { x, y: 0, z: 7.2 }, arrive: { x: x - 0.05, y: 0, z: 3.2, yaw: p.layout.arriveYaw } };
+};
+
+export let PLAN = planOf(LAYOUTS[0].id);
+export let ROOMS = PLAN.rooms;
+export let OPENINGS = PLAN.openings;
+export let STAIRS = PLAN.stairs;
+export let FACES = PLAN.faces;
+export let STATIC_COLLIDERS = PLAN.colliders;
+export let { start: START, arrive: ARRIVE } = arrival(PLAN);
+
+/** Make a layout the current house. Whatever was built from the old one must be built again. */
+export function setPlan(id: LayoutId) {
+  PLAN = planOf(id);
+  ROOMS = PLAN.rooms;
+  OPENINGS = PLAN.openings;
+  STAIRS = PLAN.stairs;
+  FACES = PLAN.faces;
+  STATIC_COLLIDERS = PLAN.colliders;
+  ({ start: START, arrive: ARRIVE } = arrival(PLAN));
+}
+
+export const roomAt = (x: number, z: number, level: 0 | 1) => PLAN.roomAt(x, z, level);
+export const openingsOn = (f: Wall) => PLAN.openingsOn(f);
+
+/** Nearest wall face in front of a point (on the same floor), for snapping furniture. */
+export function nearestFace(x: number, z: number, level: 0 | 1) {
+  let best: { face: Face; dist: number } | null = null;
+  for (const f of FACES) {
+    if (f.level !== level) continue;
+    const along = f.axis === 'x' ? z : x;
+    if (along < f.s0 || along > f.s1) continue;
+    // n is the way the face looks, into its room
+    const d = ((f.axis === 'x' ? x : z) - f.c) * f.n;
+    if (d < -0.05) continue;
+    if (!best || d < best.dist) best = { face: f, dist: d };
+  }
+  return best;
+}
 
 // ---------------------------------------------------------------- stairs & levels
 
@@ -445,6 +344,3 @@ export function roomSpawn(room: RoomDef): { x: number; z: number; yaw: number } 
   const r = room.rects[0];
   return { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, yaw: 0 };
 }
-
-export const START = { x: 0.5, y: 0, z: 7.2 };
-export const ARRIVE = { x: 0.45, y: 0, z: 3.2, yaw: 0.25 };

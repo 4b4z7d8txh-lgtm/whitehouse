@@ -5,22 +5,24 @@ import { daylightState } from '../lib/daylight';
 import { history } from '../lib/history';
 import { surfaces } from '../lib/paint';
 import * as THREE from 'three';
-import { clearRoom, DOC_VERSION, loadRoom, loadSnapshot, saveRoom, saveSnapshot, type RoomDoc } from '../lib/storage';
+import { clearRoom, DOC_VERSION, loadRoom, loadSnapshot, memory, saveRoom, saveSnapshot, snapshotLayout, type RoomDoc } from '../lib/storage';
 import { CATALOGUE } from '../scene/Catalogue';
-import { defaultObjects } from '../scene/defaults';
-import { ARRIVE, levelOf } from '../scene/plan';
+import { ARRIVE, levelOf, PLAN, type LayoutId } from '../scene/plan';
 import { getState, useAtelier, type PlacedObject } from '../store/useAtelierStore';
+import { moveTo, originals, rebuild } from './layout';
 
 /** Keep only pieces the catalogue still knows. */
 const known = (list: PlacedObject[] | undefined) => (list ?? []).filter((o) => CATALOGUE[o.kind]);
 
 let savedCamera: RoomDoc['camera'] = null;
 
-type DocCore = Omit<RoomDoc, 'finishes' | 'painted' | 'version'>;
+type DocCore = Omit<RoomDoc, 'finishes' | 'painted' | 'version' | 'marks'>;
 
 export function currentDoc(): DocCore {
   const s = getState();
   return {
+    layout: PLAN.layout.id,
+    poses: memory.poses,
     roomName: s.roomName,
     timeOfDay: s.timeOfDay,
     objects: s.objects,
@@ -56,7 +58,9 @@ function applyDoc(doc: RoomDoc, includeSettings: boolean) {
 
 let dirty = false;
 let lastCam = '';
-let saving = false;
+let saving: Promise<void> | null = null;
+/** The house is being rebuilt: there is nothing whole to save. */
+let building = false;
 
 /** Restore from IndexedDB once the scene has built its surfaces. */
 export async function restore() {
@@ -81,12 +85,7 @@ export async function restore() {
   return !!doc;
 }
 
-export async function saveNow() {
-  if (saving) {
-    dirty = true; // too late for the save being written, so it goes into the next one
-    return;
-  }
-  saving = true;
+async function write() {
   dirty = false; // whatever changes while this is being written belongs to the next save
   try {
     await saveRoom(currentDoc());
@@ -94,7 +93,41 @@ export async function saveNow() {
     dirty = true;
     console.warn('Atelier: save failed', e);
   } finally {
-    saving = false;
+    saving = null;
+  }
+}
+
+export async function saveNow() {
+  if (saving || building) {
+    dirty = true; // too late for the save being written, so it goes into the next one
+    return;
+  }
+  await (saving = write());
+}
+
+/** Save, stop saving, do something to the whole house, then save the outcome. */
+async function whileClosed<R>(work: () => Promise<R>): Promise<R> {
+  if (saving) await saving;
+  await saveNow();
+  building = true;
+  savedCamera = null; // it stood in the old rooms
+  try {
+    return await work();
+  } finally {
+    building = false;
+    dirty = true;
+    await saveNow();
+  }
+}
+
+/** Move into another layout with everything there is. Returns how many pieces had to go to another room, or null when it was not possible. */
+export async function changeLayout(id: LayoutId): Promise<number | null> {
+  if (building) return null;
+  try {
+    return id === PLAN.layout.id ? 0 : await whileClosed(() => moveTo(id));
+  } catch (e) {
+    console.warn('Atelier: the layout could not be changed', e);
+    return null;
   }
 }
 
@@ -112,7 +145,7 @@ export function startAutosave() {
       dirty = true;
   });
   const tick = () => {
-    if (getState().phase !== 'studio') return;
+    if (getState().phase !== 'studio' || building) return;
     const cam = `${rig.position.x.toFixed(2)},${rig.position.z.toFixed(2)},${rig.yaw.toFixed(2)},${rig.pitch.toFixed(2)}`;
     const paint = [...surfaces.values()].some((x) => x.saveDirty);
     if (dirty || paint || cam !== lastCam) {
@@ -142,11 +175,13 @@ export function startAutosave() {
 export type ResetKind = 'all' | 'empty' | 'paint';
 
 export async function resetRoom(kind: ResetKind = 'all') {
+  if (saving) await saving;
   await clearRoom();
   history.clear();
   const s = getState();
   const tidy = { selectedId: null, carryingId: null, selectedSurface: null };
-  if (kind === 'all') s.set({ ...tidy, objects: defaultObjects(), timeOfDay: 0.5, roomName: 'Our House' });
+  if (kind !== 'paint') memory.poses = {};
+  if (kind === 'all') s.set({ ...tidy, objects: originals(PLAN.layout.id), timeOfDay: 0.5, roomName: 'Our House' });
   else if (kind === 'empty') s.set({ ...tidy, objects: [] });
   else s.set(tidy);
   dirty = true;
@@ -159,6 +194,10 @@ export async function storeSnapshot(slot: number, thumb: Blob | null) {
 }
 
 export async function openSnapshot(slot: number) {
+  const layout = await snapshotLayout(slot);
+  if (!layout) return false;
+  // a version keeps the layout it was made in
+  if (layout !== PLAN.layout.id) await whileClosed(() => rebuild(layout, []));
   const doc = await loadSnapshot(slot);
   if (!doc) return false;
   history.clear();

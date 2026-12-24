@@ -7,6 +7,7 @@ import {
   ImageDown,
   Images,
   Layers,
+  LayoutTemplate,
   Maximize,
   MousePointer2,
   Move,
@@ -64,6 +65,7 @@ export const Icon = {
   pointer: icon(MousePointer2),
   pipette: icon(Pipette),
   down: icon(ChevronDown),
+  layout: icon(LayoutTemplate),
 };
 
 export type IconName = keyof typeof Icon;

@@ -13,10 +13,12 @@ import { House } from './House';
 import { Lighting } from './Lighting';
 
 export function Scene() {
+  // a new layout is a new house: everything built from the plan starts afresh
+  const layout = useAtelier((s) => s.layout);
   return (
     <>
       <Lighting />
-      <House />
+      <House key={layout} />
       <FirstPersonControls />
       <Interaction />
       <PaintingSystem />

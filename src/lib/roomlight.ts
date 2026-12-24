@@ -12,16 +12,21 @@
  *  - lamps light only the room they hang or stand in.
  *
  * `lit()` teaches any standard material to use all of this.
+ *
+ * Each layout has light of its own. The textures, uniforms and shaders are made once,
+ * large enough for any of them, and `setBake` fills them for the current plan.
  */
 import * as THREE from 'three';
-import meta from '../assets/light/light.json';
-import { CEIL, LEVEL_H, ROOMS, roomAt, type Rect } from '../scene/plan';
+import central from '../assets/light/central/light.json';
+import classic from '../assets/light/classic/light.json';
+import open from '../assets/light/open/light.json';
+import side from '../assets/light/side/light.json';
+import { CEIL, LEVEL_H, PLAN, ROOMS, roomAt, type LayoutId, type Rect } from '../scene/plan';
 import type { Daylight } from './daylight';
 import { LITE } from './device';
 
-const N = ROOMS.length;
 export const LAMP_SLOTS = LITE ? 5 : 8;
-const INDEX = new Map(ROOMS.map((r, i) => [r.id, i]));
+let INDEX = new Map<string, number>();
 export const roomIndex = (id: string) => INDEX.get(id) ?? 0;
 
 interface RoomGrid {
@@ -36,12 +41,21 @@ type SurfaceRect = [
   floor: number, walls: number, ceiling: number,
   sky: number, bounce: number, morning: number, midday: number, evening: number,
 ];
-const GRIDS = meta.rooms as unknown as Record<string, RoomGrid>;
-const RECTS = meta.surfaces as unknown as Record<string, SurfaceRect>;
-const [AW, AH] = meta.size as [number, number];
+interface Meta {
+  rooms: Record<string, RoomGrid>;
+  surfaces: Record<string, SurfaceRect>;
+  size: [number, number];
+  scale: { sky: number; bounce: number; sun: number };
+  power: number;
+}
+const METAS = { classic, open, central, side } as unknown as Record<LayoutId, Meta>;
+const depthOf = (m: Meta) => Object.values(m.rooms).reduce((s, g) => s + g.n[2], 0);
+/** Room for the layout with the most rooms, and for the one with the most points in the air. */
+const N = Math.max(...Object.values(METAS).map((m) => Object.keys(m.rooms).length));
+const DEPTH = Math.max(...Object.values(METAS).map(depthOf));
 const NX = 16;
 const NY = 5;
-const DEPTH = ROOMS.reduce((s, r) => s + GRIDS[r.id].n[2], 0);
+let meta = METAS.classic;
 
 // ---------------------------------------------------------------- shared uniforms
 
@@ -54,7 +68,7 @@ const target = (w: number, h: number) => {
   t.texture.colorSpace = THREE.NoColorSpace;
   return t;
 };
-const lightRT = target(AW, AH);
+const lightRT = target(...meta.size);
 const reflRT = target(REFL.x, REFL.y);
 
 const probeData = new Uint16Array(NX * NY * 4 * DEPTH * 4);
@@ -72,20 +86,27 @@ const bounds = (rects: Rect[]) => ({
 });
 
 /** Where each room's reflection is taken from: the middle of its largest part. */
-export const EYES = ROOMS.map((r) => {
-  const area = (q: Rect) => (q.x1 - q.x0) * (q.z1 - q.z0);
-  const q = [...r.rects].sort((a, b) => area(b) - area(a))[0];
-  // the hall and landing share a stairwell: stand clear of it
-  const x = r.id === 'hall' || r.id === 'landing' ? (r.id === 'hall' ? 0.4 : 0.9) : (q.x0 + q.x1) / 2;
-  const z = r.id === 'landing' ? 1.2 : (q.z0 + q.z1) / 2;
-  return new THREE.Vector3(x, r.level * LEVEL_H + 1.3, z);
-});
+export let EYES: THREE.Vector3[] = [];
 
-const roomTex = (() => {
-  const d = new Float32Array(N * 6 * 4);
+const roomTex = new THREE.DataTexture(new Float32Array(N * 6 * 4), N, 6, THREE.RGBAFormat, THREE.FloatType);
+const roomMap = new THREE.DataTexture(new Uint8Array(100 * 200), 100, 200, THREE.RedFormat, THREE.UnsignedByteType);
+roomMap.unpackAlignment = 1;
+
+/** Take the rooms of the current plan into account: where each one is, and which light belongs to it. */
+export function readRooms() {
+  meta = METAS[PLAN.layout.id];
+  INDEX = new Map(ROOMS.map((r, i) => [r.id, i]));
+  EYES = ROOMS.map((r) => {
+    const area = (q: Rect) => (q.x1 - q.x0) * (q.z1 - q.z0);
+    const q = [...r.rects].sort((a, b) => area(b) - area(a))[0];
+    const [x, z] = r.eye ?? [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
+    return new THREE.Vector3(x, r.level * LEVEL_H + 1.3, z);
+  });
+  const d = roomTex.image.data as Float32Array;
+  d.fill(0);
   let base = 0;
   ROOMS.forEach((r, i) => {
-    const g = GRIDS[r.id];
+    const g = meta.rooms[r.id];
     const b = bounds(r.rects);
     const y = r.level * LEVEL_H;
     const rows = [
@@ -99,21 +120,25 @@ const roomTex = (() => {
     rows.forEach((v, k) => d.set(v, (k * N + i) * 4));
     base += g.n[2];
   });
-  const t = new THREE.DataTexture(d, N, 6, THREE.RGBAFormat, THREE.FloatType);
-  t.needsUpdate = true;
-  return t;
-})();
-
-const roomMap = (() => {
-  const d = new Uint8Array(100 * 200);
+  roomTex.needsUpdate = true;
+  const map = roomMap.image.data as Uint8Array;
   for (let l = 0; l < 2; l++)
     for (let j = 0; j < 100; j++)
-      for (let i = 0; i < 100; i++) d[(l * 100 + j) * 100 + i] = INDEX.get(roomAt(-4.95 + i * 0.1, -4.95 + j * 0.1, l as 0 | 1)?.id ?? '') ?? 0;
-  const t = new THREE.DataTexture(d, 100, 200, THREE.RedFormat, THREE.UnsignedByteType);
-  t.unpackAlignment = 1;
-  t.needsUpdate = true;
-  return t;
-})();
+      for (let i = 0; i < 100; i++) map[(l * 100 + j) * 100 + i] = INDEX.get(roomAt(-4.95 + i * 0.1, -4.95 + j * 0.1, l as 0 | 1)?.id ?? '') ?? 0;
+  roomMap.needsUpdate = true;
+  tints = ROOMS.map(() => ({ floor: new THREE.Color(1, 1, 1), walls: new THREE.Color(1, 1, 1), ceiling: new THREE.Color(1, 1, 1) }));
+  roomArea = ROOMS.map((r) => {
+    const b = bounds(r.rects);
+    const w = b.x1 - b.x0;
+    const h = b.z1 - b.z0;
+    return 2 * w * h + 2 * (w + h) * CEIL;
+  });
+  lamps = [];
+  lampKey = '';
+  taking = null;
+  due.clear();
+  ROOMS.forEach((_, i) => due.set(i, 0));
+}
 
 const shared = {
   atRoomMap: { value: roomMap },
@@ -316,7 +341,8 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
 
 /** Placement of a surface's own light within the atlas, for the `atRect` uniform; null for trim. */
 export function lightRect(id: string): THREE.Vector4 | null {
-  const r = RECTS[id];
+  const r = meta.surfaces[id];
+  const [AW, AH] = meta.size;
   // canvas rows run downwards, texture rows upwards; the atlas is drawn the same way up as the canvases
   return r ? new THREE.Vector4(r[0] / AW, 1 - (r[1] + r[3]) / AH, r[2] / AW, r[3] / AH) : null;
 }
@@ -325,7 +351,7 @@ export function lightRect(id: string): THREE.Vector4 | null {
 
 /** Linear average colour of each room's floor, walls and ceiling, against the greys the light was traced with. */
 const BAKED = { floor: 0.42, walls: 0.72, ceiling: 0.82 } as const;
-const tints = ROOMS.map(() => ({ floor: new THREE.Color(1, 1, 1), walls: new THREE.Color(1, 1, 1), ceiling: new THREE.Color(1, 1, 1) }));
+let tints: { floor: THREE.Color; walls: THREE.Color; ceiling: THREE.Color }[] = [];
 let stale = true;
 
 /** Tell the light what colour a surface has become (linear average). */
@@ -353,12 +379,7 @@ export interface Lamp {
 let lamps: Lamp[] = [];
 let lampKey = '';
 const GLOW = new THREE.Color(1, 0.78, 0.52);
-const roomArea = ROOMS.map((r) => {
-  const b = bounds(r.rects);
-  const w = b.x1 - b.x0;
-  const d = b.z1 - b.z0;
-  return 2 * w * d + 2 * (w + d) * CEIL;
-});
+let roomArea: number[] = [];
 
 export function setLamps(list: Lamp[]) {
   const key = list.map((l) => `${l.room},${l.position.x.toFixed(1)},${l.position.z.toFixed(1)},${l.power}`).join('|');
@@ -372,18 +393,29 @@ export function setLamps(list: Lamp[]) {
 // ---------------------------------------------------------------- recombining the traced light
 
 let probes: Float32Array | null = null;
-const roomMean: { sky: number; bounce: number; sun: [number, number, number] }[] = [];
+let roomMean: { sky: number; bounce: number; sun: [number, number, number] }[] = [];
 let quads: THREE.Mesh | null = null;
 const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const stage = new THREE.Scene();
 
-/** Hand over the traced light once it has loaded. */
+/** The traced light of the current plan, once it has loaded. */
 export function setBake(bin: ArrayBuffer, a: THREE.Texture, b: THREE.Texture) {
   const half = new Uint16Array(bin);
   probes = new Float32Array(half.length);
   for (let i = 0; i < half.length; i++) probes[i] = THREE.DataUtils.fromHalfFloat(half[i]);
+  roomMean = [];
+  const [AW, AH] = meta.size;
+  if (quads) {
+    stage.remove(quads);
+    quads.geometry.dispose();
+    const old = quads.material as THREE.ShaderMaterial;
+    old.uniforms.a.value.dispose();
+    old.uniforms.b.value.dispose();
+    old.dispose();
+  }
+  lightRT.setSize(AW, AH);
   for (const r of ROOMS) {
-    const g = GRIDS[r.id];
+    const g = meta.rooms[r.id];
     const n = g.n[0] * g.n[1] * g.n[2];
     const m = [0, 0, 0, 0, 0];
     for (let p = 0; p < n; p++) for (let k = 0; k < 5; k++) m[k] += probes[(g.o + p) * 20 + k * 4] / n;
@@ -393,7 +425,7 @@ export function setBake(bin: ArrayBuffer, a: THREE.Texture, b: THREE.Texture) {
   const uv: number[] = [];
   const box: number[] = [];
   const info: number[] = [];
-  for (const [id, r] of Object.entries(RECTS)) {
+  for (const [id, r] of Object.entries(meta.surfaces)) {
     const [x, y, w, h, f, wl, c] = r;
     const room = roomIndex(id.slice(0, id.lastIndexOf('-')));
     const p = [x - 1, y - 1, x + w + 1, y + h + 1];
@@ -488,7 +520,7 @@ function relight(gl: THREE.WebGLRenderer, day: Daylight, t: number) {
   const cast = new THREE.Color();
   let base = 0;
   ROOMS.forEach((room, r) => {
-    const g = GRIDS[room.id];
+    const g = meta.rooms[room.id];
     const m = roomMean[r];
     // the eye adapts: small, dim rooms are lifted most of the way to a comfortable level
     const sunlit = m.sun[0] * hour.x + m.sun[1] * hour.y + m.sun[2] * hour.z;
@@ -499,7 +531,7 @@ function relight(gl: THREE.WebGLRenderer, day: Daylight, t: number) {
     // so a painted room still takes on its colour, and lamplight is left as warm as it is
     cast.setRGB(0, 0, 0);
     for (const [part, share] of [['walls', 0.6], ['ceiling', 0.4]] as const) {
-      const [, , , , f, w, c, sky, bounce, ...sun] = RECTS[`${room.id}-${part}`];
+      const [, , , , f, w, c, sky, bounce, ...sun] = meta.surfaces[`${room.id}-${part}`];
       const grey = lum(q.walls) * w + lum(q.ceiling) * c;
       const n = sun[0] * hour.x + sun[1] * hour.y + sun[2] * hour.z;
       for (const k of CHANNELS) cast[k] += share * (skyL[k] * sky + (skyL[k] * bounce + sunL[k] * n) * (q.floor[k] * f + grey));
@@ -555,7 +587,7 @@ const byDistance = (eye: THREE.Vector3, here: number) => (a: Lamp, b: Lamp) =>
 const cube = new THREE.WebGLCubeRenderTarget(RS, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const eye = new THREE.CubeCamera(0.12, 140, cube);
 let eyeSet = false;
-const due = new Map<number, number>(ROOMS.map((_, i) => [i, 0]));
+const due = new Map<number, number>();
 let taking: { room: number; face: number } | null = null;
 
 /** Things that should not appear in a room's reflection (and must be put back). */
@@ -565,7 +597,7 @@ function requestReflection(room: number, wait: number) {
   due.set(room, Math.min(due.get(room) ?? Infinity, performance.now() + wait));
 }
 export function refreshReflections(wait = 400) {
-  for (let i = 0; i < N; i++) requestReflection(i, wait);
+  for (let i = 0; i < ROOMS.length; i++) requestReflection(i, wait);
 }
 /** How many rooms (or whether one room) still wait for their reflection. */
 export const reflectionsPending = (id?: string) =>

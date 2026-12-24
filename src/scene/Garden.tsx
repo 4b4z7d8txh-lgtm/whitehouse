@@ -193,10 +193,13 @@ export function Garden() {
       }
       return g;
     };
+    const centre = (o: (typeof OPENINGS)[number]) => (o.from + o.to) / 2;
+    const door = centre(OPENINGS.find((o) => o.kind === 'front')!);
+    const doors = centre(OPENINGS.find((o) => o.kind === 'window' && o.y0 < 0.2)!);
     return [
-      slab(1.5, 0.12, 0.72, 0.5, -0.05, EXT + 0.36), // doorstep
-      slab(1.3, 0.05, 7.6, 0.5, -0.045, E + 4.2), // garden path
-      slab(5.4, 0.09, 3.4, 0.2, -0.055, -E - 1.7), // terrace outside the garden doors
+      slab(1.5, 0.12, 0.72, door, -0.05, EXT + 0.36), // doorstep
+      slab(1.3, 0.05, 7.6, door, -0.045, E + 4.2), // garden path
+      slab(5.4, 0.09, 3.4, THREE.MathUtils.clamp(doors, -2.7, 2.7), -0.055, -E - 1.7), // terrace outside the garden doors
       slab(2 * E + 0.14, 0.3, 0.07, 0, 0, -E), // plinth, all round
       slab(2 * E + 0.14, 0.3, 0.07, 0, 0, E),
       slab(0.07, 0.3, 2 * E + 0.14, -E, 0, 0),

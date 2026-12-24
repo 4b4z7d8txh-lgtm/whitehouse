@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Category } from '../scene/Catalogue';
 import { defaultObjects } from '../scene/defaults';
+import type { LayoutId } from '../scene/layouts';
 import { registry } from '../systems/registry';
 import type { FinishKind, TextureKind } from '../lib/palette';
 
@@ -35,7 +36,7 @@ export interface PlacedObject {
 
 export type Mode = 'walk' | 'paint' | 'furnish';
 export type Phase = 'title' | 'intro' | 'studio';
-export type Modal = null | 'gallery' | 'reset' | 'menu';
+export type Modal = null | 'gallery' | 'reset' | 'menu' | 'layout';
 
 export interface CameraPose {
   position: [number, number, number];
@@ -45,6 +46,10 @@ export interface CameraPose {
 
 interface State {
   phase: Phase;
+  /** The layout the house is built from. */
+  layout: LayoutId;
+  /** There is a design to come back to. */
+  begun: boolean;
   /** Walk: move and look only. Paint: aim and paint. Furnish: add, move and change furniture. */
   mode: Mode;
   ready: boolean;
@@ -91,6 +96,8 @@ let toastId = 0;
 
 export const useAtelier = create<State>((set) => ({
   phase: 'title',
+  layout: 'classic',
+  begun: false,
   mode: 'walk',
   ready: false,
   tool: 'surface',

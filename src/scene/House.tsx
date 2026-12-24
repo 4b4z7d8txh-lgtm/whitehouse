@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { faceGeometry, type Part } from '../lib/geometry';
 import { bumpForTexture } from '../lib/paint';
@@ -8,10 +8,13 @@ import {
   LEVEL_H,
   OPENINGS,
   OUTER,
+  PLAN,
   ROOMS,
   STAIRS,
+  holesIn,
   isPassage,
   openingsOn,
+  roomAt,
   wallHeight,
   type Face,
   type Rect,
@@ -27,7 +30,11 @@ import { Paintable } from './Paintable';
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const TRIM = { kind: 'solid' as const, color: '#f1ede5', bump: 'none' as const, finish: 'satin' as const };
 
+/** Told when the rooms of a layout have been built. */
+export const onBuilt = { call: null as null | (() => void) };
+
 export function House() {
+  useEffect(() => onBuilt.call?.(), []);
   return (
     <group>
       {ROOMS.map((r) => (
@@ -63,16 +70,8 @@ function facePart(f: Face, height: number, base: number): Part {
   const mid = (f.s0 + f.s1) / 2;
   const L = f.s1 - f.s0;
   const theta = f.axis === 'x' ? (f.n * Math.PI) / 2 : f.n > 0 ? 0 : Math.PI;
-  const tx = Math.cos(theta);
-  const tz = -Math.sin(theta);
-  const sign = f.axis === 'x' ? Math.sign(tz) : Math.sign(tx);
-  const holes = openingsOn(f).map((o) => {
-    const a = (o.from - mid) * sign;
-    const b = (o.to - mid) * sign;
-    return { u0: Math.min(a, b), u1: Math.max(a, b), y0: o.y0, y1: o.y1 };
-  });
   return {
-    geometry: faceGeometry(L, height, holes),
+    geometry: faceGeometry(L, height, holesIn(PLAN, f)),
     position: f.axis === 'x' ? [f.c, base, mid] : [mid, base, f.c],
     rotation: [0, theta, 0],
   };
@@ -349,7 +348,9 @@ function FrontDoorFurniture({ fr, brass }: { fr: Frame; brass: THREE.Material })
 // ---------------------------------------------------------------- stairs
 
 function Stairs() {
-  const { x0, x1, zBottom, zTop, steps } = STAIRS;
+  const { x0, x1, zBottom, zTop, steps, open } = STAIRS;
+  /** The side without a wall: its edge, and points a little way out from it. */
+  const beside = (d: number) => (open < 0 ? x0 - d : x1 + d);
   const w = x1 - x0;
   const run = zBottom - zTop;
   const g = run / (steps - 1);
@@ -362,17 +363,17 @@ function Stairs() {
     for (let k = 1; k < steps; k++) {
       const h = k * r;
       const zc = zBottom - (k - 0.5) * g;
-      parts.push({ geometry: box(w - 0.02, h, g), position: [cx + 0.01, h / 2, zc] });
+      parts.push({ geometry: box(w - 0.02, h, g), position: [cx - open * 0.01, h / 2, zc] });
       const bull = strip(nose(0.025, 0.014), w - 0.02).translate(-0.0125, -(w - 0.02) / 2, 0).rotateZ(Math.PI / 2);
-      parts.push({ geometry: box(w - 0.02, 0.025, g + 0.025), position: [cx + 0.01, h - 0.0125, zc - 0.0125], beads: onFace(bull, g + 0.025, true) });
+      parts.push({ geometry: box(w - 0.02, 0.025, g + 0.025), position: [cx - open * 0.01, h - 0.0125, zc - 0.0125], beads: onFace(bull, g + 0.025, true) });
     }
     // stringer on the open side
-    parts.push({ geometry: box(0.04, 0.32, len), position: [x0 - 0.02, LEVEL_H / 2 + 0.02, (zBottom + zTop) / 2], rotation: [slope, 0, 0] });
+    parts.push({ geometry: box(0.04, 0.32, len), position: [beside(0.02), LEVEL_H / 2 + 0.02, (zBottom + zTop) / 2], rotation: [slope, 0, 0] });
     return parts;
   };
   const rail = (): Part[] => {
     const parts: Part[] = [];
-    const xr = x0 - 0.02;
+    const xr = beside(0.02);
     /** A rounded grip along the top of a rail that runs along z. */
     const grip = (l: number) => [{ face: 2, geometry: strip(GRIP, l).translate(-0.03, -l / 2, 0.025).rotateX(-Math.PI / 2) }];
     /** A turned cap on a post `h` high. */
@@ -393,16 +394,17 @@ function Stairs() {
     parts.push({ geometry: box(0.09, 1.1, 0.09), position: [xr, LEVEL_H + 0.55, zBottom + 0.02], beads: cap(1.1) });
     // a panelled spandrel closing in the side of the stairs
     const sp = new THREE.Shape();
-    sp.moveTo(0, 0);
-    sp.lineTo(run, 0);
-    sp.lineTo(run, r - 0.12);
-    sp.lineTo(0, LEVEL_H - 0.12);
-    sp.lineTo(0, 0);
-    // local x runs from the top of the stairs toward the bottom; the panel faces the hall
-    parts.push({ geometry: new THREE.ShapeGeometry(sp), position: [x0 - 0.006, 0, zTop], rotation: [0, -Math.PI / 2, 0] });
+    // seen from the open side, the stairs fall away to the right or to the left; the panel faces the hall
+    const [high, low] = open < 0 ? [0, run] : [run, 0];
+    sp.moveTo(high, 0);
+    sp.lineTo(low, 0);
+    sp.lineTo(low, r - 0.12);
+    sp.lineTo(high, LEVEL_H - 0.12);
+    sp.lineTo(high, 0);
+    parts.push({ geometry: new THREE.ShapeGeometry(sp), position: [beside(0.006), 0, open < 0 ? zTop : zBottom], rotation: [0, (open * Math.PI) / 2, 0] });
     for (let z = zBottom - 0.6; z > zTop + 0.1; z -= 0.6) {
       const top = ((zBottom - z) / run) * LEVEL_H - 0.15;
-      parts.push({ geometry: box(0.012, top, 0.03), position: [x0 - 0.012, top / 2, z] });
+      parts.push({ geometry: box(0.012, top, 0.03), position: [beside(0.012), top / 2, z] });
     }
     // landing rails round the stairwell
     const top = LEVEL_H + 0.92;
@@ -412,8 +414,13 @@ function Stairs() {
     for (let x = x0 + 0.13; x < x1 - 0.05; x += 0.13) parts.push({ geometry: box(0.03, 0.9, 0.03), position: [x, LEVEL_H + 0.45, zBottom + 0.02] });
     // slab edges seen from the stairs, a hair lower than the ceiling they meet so the two never flicker
     const edge = (LEVEL_H + CEIL) / 2 - 0.002;
-    parts.push({ geometry: box(0.03, LEVEL_H - CEIL, run), position: [x0 - 0.015, edge, (zBottom + zTop) / 2] });
+    parts.push({ geometry: box(0.03, LEVEL_H - CEIL, run), position: [beside(0.015), edge, (zBottom + zTop) / 2] });
     parts.push({ geometry: box(w, LEVEL_H - CEIL, 0.03), position: [cx, edge, zBottom + 0.015] });
+    if (roomAt(cx, zTop - 0.15, 0)?.id === 'hall') {
+      // no wall behind the stairs: the last riser, and a panel closing off the back
+      parts.push({ geometry: box(w, LEVEL_H - CEIL, 0.03), position: [cx, edge, zTop - 0.015] });
+      parts.push({ geometry: box(w, CEIL, 0.02), position: [cx, CEIL / 2, zTop - 0.011] });
+    }
     return parts;
   };
   return (

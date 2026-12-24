@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { rig } from '../controls/input';
 import { CATALOGUE, sizeOf } from '../scene/Catalogue';
-import { BOUNDS, FACES, LEVEL_H, OPENINGS, OUTER, ROOMS, STAIRS, T, type Opening, type RoomDef } from '../scene/plan';
+import { BOUNDS, LEVEL_H, OUTER, PLAN, T, type Opening, type Plan, type RoomDef } from '../scene/plan';
 import { useAtelier, type PlacedObject } from '../store/useAtelierStore';
 
 const EDGE = OUTER + 0.12;
@@ -77,27 +77,75 @@ function OpeningMark({ o }: { o: Opening }) {
   );
 }
 
-/** Walls, doors, windows and stairs never change, so they are drawn once. */
-const Shell = memo(function Shell({ level }: { level: 0 | 1 }) {
-  const walls = FACES.filter((f) => f.level === level);
-  const treads = Array.from({ length: STAIRS.steps + 1 }, (_, i) => STAIRS.zTop + ((STAIRS.zBottom - STAIRS.zTop) * i) / STAIRS.steps);
-  const mid = (STAIRS.x0 + STAIRS.x1) / 2;
+/** Walls, doors, windows and stairs of a layout never change, so they are drawn once. */
+const Shell = memo(function Shell({ plan, level }: { plan: Plan; level: 0 | 1 }) {
+  const { x0, x1, zTop, zBottom, steps, open } = plan.stairs;
+  const treads = Array.from({ length: steps + 1 }, (_, i) => zTop + ((zBottom - zTop) * i) / steps);
+  const mid = (x0 + x1) / 2;
   return (
     <>
-      <path className="fp-fine" d={treads.map((z) => `M${STAIRS.x0} ${z}H${STAIRS.x1}`).join('') + `M${STAIRS.x0} ${STAIRS.zTop}V${STAIRS.zBottom}`} />
-      <path className="fp-way" d={`M${mid} ${STAIRS.zBottom - 0.15}V${STAIRS.zTop + 0.3}m-.16 .22l.16 -.22l.16 .22`} />
+      <path className="fp-fine" d={treads.map((z) => `M${x0} ${z}H${x1}`).join('') + `M${open < 0 ? x0 : x1} ${zTop}V${zBottom}`} />
+      <path className="fp-way" d={`M${mid} ${zBottom - 0.15}V${zTop + 0.3}m-.16 .22l.16 -.22l.16 .22`} />
       <rect x={BOUNDS.x0 - OUTER / 2} y={BOUNDS.z0 - OUTER / 2} width={10 + OUTER} height={10 + OUTER} className="fp-wall" strokeWidth={OUTER} />
-      {walls
-        .filter((f) => !f.exterior)
+      {plan.faces
+        .filter((f) => f.level === level && !f.exterior)
         .map((f, i) => (
           <path key={i} className="fp-wall" strokeWidth={T} d={f.axis === 'x' ? `M${f.line} ${f.s0}V${f.s1}` : `M${f.s0} ${f.line}H${f.s1}`} />
         ))}
-      {OPENINGS.filter((o) => o.level === level).map((o, i) => (
-        <OpeningMark key={i} o={o} />
-      ))}
+      {plan.openings
+        .filter((o) => o.level === level)
+        .map((o, i) => (
+          <OpeningMark key={i} o={o} />
+        ))}
     </>
   );
 });
+
+/** What stands on a floor, rugs underneath. */
+const Furniture = memo(function Furniture({ objects, level }: { objects: PlacedObject[]; level: 0 | 1 }) {
+  const base = level * LEVEL_H;
+  return (
+    <>
+      {objects
+        .filter((o) => {
+          const y = o.position[1] - base;
+          return CATALOGUE[o.kind].mount === 'floor' && y > -0.5 && y < 0.25 && o.kind !== 'cushion' && o.kind !== 'vase';
+        })
+        .sort((a, b) => +(b.kind === 'rug') - +(a.kind === 'rug'))
+        .map((o) => (
+          <Footprint key={o.id} o={o} />
+        ))}
+    </>
+  );
+});
+
+/** A floor of any layout, only to look at. Without names it can be very small. */
+export function PlanPicture({ plan, objects, level, names = false }: { plan: Plan; objects: PlacedObject[]; level: 0 | 1; names?: boolean }) {
+  const rooms = plan.rooms.filter((r) => r.level === level);
+  return (
+    <div className={`plan still ${names ? '' : 'small'}`} role="img" aria-label={`${plan.layout.name}, ${level ? 'first' : 'ground'} floor: ${rooms.map((r) => r.name).join(', ')}`}>
+      <svg viewBox={`${X0} ${Z0} ${W} ${H}`} aria-hidden>
+        {rooms.map((r) => (
+          <path key={r.id} className="fp-room" d={outline(r)} />
+        ))}
+        <Furniture objects={objects} level={level} />
+        <Shell plan={plan} level={level} />
+      </svg>
+      {names &&
+        rooms.map((r) => (
+          <span key={r.id} className="fp-name" style={nameAt(r)}>
+            {r.name}
+          </span>
+        ))}
+    </div>
+  );
+}
+
+const outline = (r: RoomDef) => r.rects.map((q) => `M${q.x0} ${q.z0}H${q.x1}V${q.z1}H${q.x0}Z`).join('');
+const nameAt = (r: RoomDef) => {
+  const m = middle(r);
+  return { left: `${((m.x - X0) / W) * 100}%`, top: `${((m.z - Z0) / H) * 100}%`, maxWidth: `${((m.w - 0.1) / W) * 100}%` };
+};
 
 /** One floor of the house from above, furnished as it stands now. Tap a room to go there. */
 export function FloorPlan({ level, onPick }: { level: 0 | 1; onPick: (room: RoomDef) => void }) {
@@ -119,12 +167,7 @@ export function FloorPlan({ level, onPick }: { level: 0 | 1; onPick: (room: Room
     place();
     return () => cancelAnimationFrame(id);
   }, [level]);
-  const rooms = ROOMS.filter((r) => r.level === level);
-  const base = level * LEVEL_H;
-  const onFloor = objects.filter((o) => {
-    const y = o.position[1] - base;
-    return CATALOGUE[o.kind].mount === 'floor' && y > -0.5 && y < 0.25 && o.kind !== 'cushion' && o.kind !== 'vase';
-  });
+  const rooms = PLAN.rooms.filter((r) => r.level === level);
   return (
     <div className="plan">
       <svg viewBox={`${X0} ${Z0} ${W} ${H}`} aria-hidden>
@@ -132,35 +175,30 @@ export function FloorPlan({ level, onPick }: { level: 0 | 1; onPick: (room: Room
           <path
             key={r.id}
             className={`fp-room ${here === r.name ? 'here' : ''} ${over === r.id ? 'over' : ''}`}
-            d={r.rects.map((q) => `M${q.x0} ${q.z0}H${q.x1}V${q.z1}H${q.x0}Z`).join('')}
+            d={outline(r)}
             onPointerEnter={(e) => e.pointerType === 'mouse' && setOver(r.id)}
             onPointerLeave={() => setOver(null)}
             onClick={() => onPick(r)}
           />
         ))}
         <g className="fp-still">
-          {[...onFloor].sort((a, b) => +(b.kind === 'rug') - +(a.kind === 'rug')).map((o) => (
-            <Footprint key={o.id} o={o} />
-          ))}
-          <Shell level={level} />
+          <Furniture objects={objects} level={level} />
+          <Shell plan={PLAN} level={level} />
         </g>
       </svg>
-      {rooms.map((r) => {
-        const m = middle(r);
-        return (
+      {rooms.map((r) => (
           <button
             key={r.id}
             role="menuitem"
             className={`fp-name ${here === r.name ? 'on' : ''} ${over === r.id ? 'over' : ''}`}
-            style={{ left: `${((m.x - X0) / W) * 100}%`, top: `${((m.z - Z0) / H) * 100}%`, maxWidth: `${((m.w - 0.1) / W) * 100}%` }}
+            style={nameAt(r)}
             onPointerEnter={(e) => e.pointerType === 'mouse' && setOver(r.id)}
             onPointerLeave={() => setOver(null)}
             onClick={() => onPick(r)}
           >
             {r.name}
           </button>
-        );
-      })}
+      ))}
       <svg viewBox={`${X0} ${Z0} ${W} ${H}`} className="fp-you" aria-hidden>
         <g ref={you}>
           <path d="M0 0L-.62 -1.15A1.31 1.31 0 0 1 .62 -1.15Z" />
