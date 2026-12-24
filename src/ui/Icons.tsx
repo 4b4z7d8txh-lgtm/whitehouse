@@ -30,6 +30,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import mark from '../assets/mark.webp';
 
 const icon = (I: LucideIcon) => (props: { size?: number }) => <I size={props.size ?? 18} strokeWidth={1.75} aria-hidden />;
 
@@ -67,12 +68,7 @@ export const Icon = {
 
 export type IconName = keyof typeof Icon;
 
-/** The Atelier mark: an A drawn as a gable. */
+/** The Atelier mark: the app icon, an A in walnut. */
 export function Mark({ size = 24 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="mark">
-      <rect width="32" height="32" rx="7" fill="currentColor" />
-      <path d="M8.5 24 16 8l7.5 16M11.8 18.2h8.4" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </svg>
-  );
+  return <img className="mark" src={mark} width={size} height={size} alt="" draggable={false} />;
 }

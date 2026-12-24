@@ -13,6 +13,7 @@ import { Scene } from './scene/Scene';
 import { aim } from './systems/Interaction';
 import { restore, saveNow, startAutosave } from './systems/persistence';
 import { getState, useAtelier } from './store/useAtelierStore';
+import { Joystick } from './ui/Joystick';
 import { ObjectInspector } from './ui/ObjectInspector';
 import { Onboarding } from './ui/Onboarding';
 import { FocusHint, Gallery, Hud, ResetDialog, TitleScreen, Toast } from './ui/Overlays';
@@ -107,6 +108,7 @@ export default function App() {
         </Suspense>
       </Canvas>}
 
+      <Joystick />
       <div className={`ui ${focus ? 'hidden' : ''} ${phase === 'studio' ? 'live' : ''}`}>
         {phase !== 'title' && (
           <>
