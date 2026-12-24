@@ -1,10 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource/cormorant-garamond/latin-300.css';
-import '@fontsource/cormorant-garamond/latin-400.css';
-import '@fontsource/cormorant-garamond/latin-400-italic.css';
-import '@fontsource/inter/latin-400.css';
-import '@fontsource/inter/latin-500.css';
+import '@fontsource-variable/hanken-grotesk/wght.css';
 import './styles.css';
 import App from './App';
 
@@ -20,11 +16,11 @@ function showFailure(err: unknown) {
   box.id = 'atelier-failure';
   box.setAttribute('role', 'alert');
   box.style.cssText =
-    'position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:100;padding:14px 16px;border-radius:14px;' +
-    'background:rgba(250,247,242,.94);color:#2b2925;font:13px/1.5 Inter,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.2)';
+    'position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:100;padding:14px 16px;border-radius:12px;' +
+    'background:#fff;color:#17191b;font:14px/1.5 "Hanken Grotesk Variable",system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
   box.innerHTML =
     '<strong>Atelier ran into a problem.</strong><br>Close the app fully and open it again. If this keeps happening, share this message:<br>' +
-    '<code style="display:block;margin-top:6px;font-size:11px;color:#8a4b3c;word-break:break-word"></code>';
+    '<code style="display:block;margin-top:6px;font-size:12px;color:#b0261d;word-break:break-word"></code>';
   box.querySelector('code')!.textContent = msg.slice(0, 300);
   document.body.appendChild(box);
 }

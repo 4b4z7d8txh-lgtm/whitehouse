@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { rig } from '../controls/input';
 import { audio } from '../lib/audio';
-import { LEVEL_H, ROOMS, roomSpawn, type RoomDef } from '../scene/plan';
+import { LEVEL_H, roomSpawn, type RoomDef } from '../scene/plan';
 import { cancelCarry } from '../systems/PlacementSystem';
 import { getState, useAtelier } from '../store/useAtelierStore';
+import { FloorPlan } from './FloorPlan';
 import { Icon } from './Icons';
 
 /** Step straight into a room, just inside its door. */
@@ -19,57 +20,67 @@ export function goToRoom(room: RoomDef) {
   audio.tick('soft');
 }
 
-/** Shows which room you are in; open it to jump to any room in the house. */
+const FLOORS = ['Ground floor', 'First floor'] as const;
+
+/** Shows which room you are in; open it for the floor plan and tap any room to go there. */
 export function RoomFinder() {
   const here = useAtelier((s) => s.here);
   const phase = useAtelier((s) => s.phase);
   const [open, setOpen] = useState(false);
+  /** The floor on show where there is only space for one plan. */
+  const [level, setLevel] = useState<0 | 1>(0);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    setLevel(rig.position.y > LEVEL_H / 2 ? 1 : 0);
     const close = (e: Event) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
+    const key = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') setOpen(false);
+    };
     document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', key);
+    };
   }, [open]);
   if (phase !== 'studio') return null;
-  const floors: [string, RoomDef[]][] = [
-    ['Ground floor', ROOMS.filter((r) => r.level === 0)],
-    ['First floor', ROOMS.filter((r) => r.level === 1)],
-  ];
   return (
     <div className="room-finder" ref={ref}>
       <button
-        className={`rf-pill glass ${open ? 'on' : ''}`}
+        className={`rf-button ${open ? 'on' : ''}`}
         onClick={() => {
           setOpen(!open);
           if (document.pointerLockElement) document.exitPointerLock();
         }}
         aria-expanded={open}
+        aria-haspopup="menu"
         aria-label="Go to a room"
       >
-        <Icon.pin size={15} />
         <span>{here || 'The house'}</span>
+        <Icon.down size={16} />
       </button>
       {open && (
-        <div className="rf-pop glass" role="menu">
-          {floors.map(([name, rooms]) => (
-            <div key={name} className="rf-floor">
-              <p className="eyebrow">{name}</p>
-              {rooms.map((r) => (
-                <button
-                  key={r.id}
-                  role="menuitem"
-                  className={`rf-room ${here === r.name ? 'on' : ''}`}
-                  onClick={() => {
-                    goToRoom(r);
-                    setOpen(false);
-                  }}
-                >
-                  {r.name}
-                </button>
-              ))}
+        <div className="popover rf-pop" role="menu" aria-label="Rooms">
+          <div className="segmented rf-floors" role="group" aria-label="Floor">
+            {FLOORS.map((name, i) => (
+              <button key={name} className={level === i ? 'on' : ''} aria-pressed={level === i} onClick={() => setLevel(i as 0 | 1)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          {FLOORS.map((name, i) => (
+            <div key={name} className={`rf-floor ${level === i ? 'on' : ''}`}>
+              <h3>{name}</h3>
+              <FloorPlan
+                level={i as 0 | 1}
+                onPick={(r) => {
+                  goToRoom(r);
+                  setOpen(false);
+                }}
+              />
             </div>
           ))}
         </div>

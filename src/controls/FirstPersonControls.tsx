@@ -128,7 +128,7 @@ export function FirstPersonControls() {
           rightDrag = true;
           lastX = e.clientX;
           lastY = e.clientY;
-        } else if (e.button === 0) {
+        } else if (e.button === 0 && !(s.selectedId && registry.gizmoActive)) {
           pressAt(ndc(e));
         }
         return;

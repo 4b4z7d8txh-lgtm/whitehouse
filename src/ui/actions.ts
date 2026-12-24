@@ -15,7 +15,7 @@ export async function exportImage() {
   if (s.exporting) return;
   // phones: ~3× the screen, which keeps the GPU within budget
   const w = IS_TOUCH ? Math.min(2160, Math.round(window.innerWidth * 3)) : Math.min(3840, Math.max(1920, Math.round(window.innerWidth * 2)));
-  s.notify('Developing your image…');
+  s.notify('Rendering your image…');
   const blob = await captureView(w, 'image/png');
   if (!blob) {
     s.notify('The image could not be saved');

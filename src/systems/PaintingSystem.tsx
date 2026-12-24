@@ -80,7 +80,7 @@ export function PaintingSystem() {
         audio.tick('fill');
         s.notify(`${target.label} · ${swatchName(s.color)}`);
       } else if (s.tool === 'material') {
-        fillSurface(target, s.texture, s.color, `Material on ${target.label}`, { finish: s.finish, bump: bumpForTexture(s.texture) });
+        fillSurface(target, s.texture, s.color, `Material on ${target.label}`, { finish: s.finish, bump: bumpForTexture(s.texture, s.color) });
         audio.tick('fill');
         const tex = TEXTURES.find((t) => t.id === s.texture)?.name ?? '';
         s.notify(`${target.label} · ${tex}, ${swatchName(s.color)}`);

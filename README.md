@@ -1,8 +1,8 @@
 # Atelier
 
-An immersive, first-person house painting and furnishing studio for the browser.
-You walk through the front door of a two-storey house and paint, texture and furnish
-every room as if you were standing inside it.
+A 3D interior design studio for the browser. You walk through the front door of a
+two-storey house and paint, texture and furnish every room as if you were standing
+inside it, with models of real furniture, detailed materials and traced daylight.
 
 **The house**
 
@@ -12,12 +12,12 @@ every room as if you were standing inside it.
   and a family bathroom.
 
 Every room starts furnished. The room name at the top left shows where you are; tap it
-to jump straight to any room.
+for the floor plan and jump straight to any room.
 
 Built with Vite, React, TypeScript, Three.js, React Three Fiber, Drei,
-postprocessing and Zustand. Every texture, sound and environment map is generated
-in code. The app makes no network requests at runtime, and all data stays in the
-browser's IndexedDB.
+postprocessing and Zustand. Models, textures and daylight ship with the app (about
+24 MB); sounds are generated in code. The app talks to no other server, and all data
+stays in the browser's IndexedDB.
 
 ## Run
 
@@ -41,7 +41,8 @@ tap ⋮, then **Install app**. It then opens full-screen like a normal app and w
 offline. Rooms are saved on each device separately.
 
 Atelier has one fixed, balanced quality setting. On phones it is lighter
-automatically: a lower paint resolution, no ambient-occlusion pass and fewer dust motes.
+automatically: smaller pictures and paint resolution, no ambient-occlusion pass, fewer
+lamps at once, and mirrors that show a stored picture of the room.
 
 ## Controls
 
@@ -50,7 +51,7 @@ top-right corner (or **Space** for Walk/Paint and **E** for Furnish on a keyboar
 Walk is for moving around and looking. Paint adds aiming, the paint tools and colours.
 Furnish opens the furniture catalogue.
 
-**Furnish:** the catalogue has about fifty pieces in nine categories — Living (sofas,
+**Furnish:** the catalogue has 53 pieces in 103 styles and nine categories — Living (sofas,
 corner sofa, armchairs, coffee and side tables, TV and TV unit, fireplace, footstool),
 Dining (tables, chairs, bar stools, bench), Kitchen (base, sink and cooker units, fridge
 freezer, larder, island, wall cupboards, cooker hood, washing machine and tumble dryer),
@@ -97,7 +98,7 @@ Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser 
   skirting boards, doors, door frames, window frames, front door, staircase and
   banisters. Each is a separate mesh with its own offscreen canvas as its albedo map.
   `src/lib/geometry.ts` merges each object's parts and re-packs every face into a
-  non-overlapping UV atlas at a uniform texel density (96 px/m, 56 on phones). That
+  non-overlapping UV atlas at a uniform texel density (112 px/m, 56 on phones). That
   keeps a 10 cm brush 10 cm wide everywhere. Strokes are clipped to the face they start on, so paint
   never bleeds onto another face or surface.
 - **Painting.** `src/systems/PaintingSystem.tsx` raycasts from the screen centre (or
@@ -105,19 +106,26 @@ Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser 
   Stamps are interpolated along the stroke. The GPU texture is refreshed at most once
   per frame. For undo, each stroke stores only the before and after pixels of the
   area it changed.
-- **Textures.** `src/lib/textures.ts` draws seamless tiles in real-world units:
-  limewash, plaster, linen, stripes, polka dot, herringbone, oak, travertine, zellige
-  and brushed metal. Separate tiling bump maps add plaster, wood or fabric relief.
-- **Furniture.** `src/scene/Catalogue.tsx` builds every piece from simple shapes and
-  procedural materials. Placed pieces are plain data (kind, style, colour, pose, size),
-  so they save, undo and redo like everything else. `src/scene/defaults.ts` furnishes
-  the house on first visit and after a reset.
-- **Lighting.** A shadow-casting sun that shines in through the windows, a hemisphere
-  light and a code-generated environment map made from Drei Lightformers. The shadow
-  map is only redrawn when furniture moves or the time of day changes.
-  `src/lib/daylight.ts` blends Morning, Afternoon and Evening keyframes for the sun,
-  sky, foliage and lamps. Post-processing adds N8AO
-  ambient occlusion, bloom, ACES filmic tone mapping, a vignette and fine grain.
+- **Textures.** `src/lib/textures.ts` lays ready-made tiles in real-world units:
+  limewash, plaster, linen, herringbone, oak, travertine, zellige, sisal, terrazzo and
+  brushed metal, and draws stripes and polka dots. A tile holds only how the material
+  varies, so it takes any paint colour. Relief maps add its bumps and weave.
+- **Furniture.** `src/scene/Catalogue.tsx` lists every piece; `src/scene/Pieces.tsx`
+  says which model files it is made of. About half the styles are models of real
+  products; the fitted kitchen, bathroom, appliances and most wall pieces were modelled
+  for the app. Colours are applied only to the parts that would be dyed or painted. Placed
+  pieces are plain data (kind, style, colour, pose, size), so they save,
+  undo and redo like everything else. If a model fails to load, a simpler drawn version
+  takes its place. `src/scene/defaults.ts` furnishes the house on first visit and after a
+  reset.
+- **Lighting.** Daylight was traced once, ahead of time, for every wall, floor and
+  ceiling and for points in the air of each room. `src/lib/roomlight.ts` recombines it for
+  any hour and tints the bounced light with the colours the rooms are painted. On top of
+  that come a shadow-casting sun, lamps that light only the room they are in, and
+  reflections taken from each room itself. `src/lib/daylight.ts` blends Morning, Afternoon
+  and Evening keyframes. Post-processing adds N8AO ambient occlusion, bloom and a
+  photographic tone curve that keeps a paint colour close to its swatch
+  (`src/scene/Grade.tsx`).
 - **Persistence.** `src/lib/storage.ts` writes changed surfaces as PNG blobs, and
   writes the furniture, lighting, settings and camera pose as JSON, to IndexedDB about
   every 1.5 s. Six gallery slots store full snapshots with thumbnails. Saves from the
@@ -129,29 +137,58 @@ Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser 
 src/App.tsx                     canvas, UI layer, restore/autosave wiring
 src/scene/plan.ts               the house plan: rooms, doors, windows, stairs, colliders
 src/scene/House.tsx             walls, floors, ceilings, doors, windows, stairs, exterior
-src/scene/Catalogue.tsx         the furniture catalogue and its models
+src/scene/mouldings.ts          skirting, architrave, panel and banister profiles
+src/scene/Fittings.tsx          door handles, hinges, window catches, switches, sockets
+src/scene/Garden.tsx            the garden and sky outside
+src/scene/Catalogue.tsx         the furniture catalogue, with the simpler drawn versions
+src/scene/Pieces.tsx            the realistic models, mirrors, rugs and prints
+src/scene/materials.ts          wood, fabric, metal, glass, stone and lampshades
 src/scene/defaults.ts           how the house is furnished at first
-src/scene/Lighting.tsx          sun, lamps, environment, time of day
+src/scene/Lighting.tsx          sun, lamps, time of day
+src/scene/Grade.tsx             exposure and tone curve
 src/controls/FirstPersonControls.tsx  pointer lock, walking, collision, touch, intro glide
 src/systems/PaintingSystem.tsx  brush, roller, spray, fill, eraser, texture, material
 src/systems/PlacementSystem.tsx ghost preview, wall snapping, carry/move, transform gizmo
+src/ui/TopBar.tsx               room, light, saved versions, export, settings, modes
 src/ui/ToolDock.tsx             paint tools and the furniture catalogue
 src/ui/ObjectInspector.tsx      move, turn, resize, restyle, recolour, remove furniture
+src/ui/SurfacePanel.tsx         recolour a whole wall, floor or ceiling
 src/ui/RoomFinder.tsx           current room and "go to room"
-src/ui/MaterialInspector.tsx    36-colour palette, custom colour, textures, finish, preview sphere
+src/ui/FloorPlan.tsx            the floor plan
+src/ui/MaterialInspector.tsx    colour palette, custom colour, textures, finish
+src/ui/MaterialBall.tsx         the material preview
 src/ui/Onboarding.tsx           Walk / Look / Decorate first-run cards
 src/store/useAtelierStore.ts    Zustand store
-src/lib/textures.ts             procedural textures
+src/lib/assets.ts               loads models, textures and light
+src/lib/roomlight.ts            daylight, room reflections and lamps
+src/lib/textures.ts             material tiles and drawn patterns
 src/lib/storage.ts              IndexedDB persistence and snapshots
+tools/studio/                   the scripts that made the models, textures and light
 ```
+
+**Changing the plan:** the walls, doors and colliders follow `plan.ts` at once, but the
+traced daylight does not. Run the light scripts again afterwards (`tools/studio/README.md`).
 
 ## Known limitations
 
 - Paint on furniture uses an automatically packed atlas. Brush strokes stop at the
   edge of each face instead of wrapping around corners.
-- Mirrors reflect the generated environment map, not the live room.
+- A mirror shows the live room when you are within 5 m of it on a computer. Further
+  away, and on phones, it shows a stored picture of the room.
 - Doors stand open and cannot be closed. You cannot walk outside the house.
-- Only four lamps cast light at a time (the four nearest you). This fixed
-  pool avoids shader recompiles.
+- Only eight lamps cast light at a time (the nearest ones), or five on phones. This
+  fixed pool avoids shader recompiles.
 - Pointer lock is unavailable in some embedded frames. Atelier then switches to
   right-drag to look and left-click to act.
+
+## Credits
+
+- Furniture models for about half the styles, and the photographs some textures were made
+  from, come from [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html),
+  licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit for the
+  data, images and 3D models: Amazon.com. Credit for building the dataset, archives and
+  benchmark sets: Matthieu Guillaumin, Thomas Dideriksen, Kenan Deng and Himanshu Arora
+  (Amazon.com), Jasmine Collins and Jitendra Malik (UC Berkeley). The models and textures
+  were resized, simplified and recoloured for this app; Amazon does not endorse it.
+- Icons: [Lucide](https://lucide.dev), ISC licence. Typeface:
+  [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), SIL Open Font License.

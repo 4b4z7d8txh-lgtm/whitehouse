@@ -36,6 +36,8 @@ export function Paintable({ spec, build, position, rotation, castShadow = true, 
       rotation={rotation}
       castShadow={castShadow}
       receiveShadow={receiveShadow}
-    />
+    >
+      {pg.trim && <mesh geometry={pg.trim} material={surface.material} receiveShadow={receiveShadow} raycast={() => null} />}
+    </mesh>
   );
 }

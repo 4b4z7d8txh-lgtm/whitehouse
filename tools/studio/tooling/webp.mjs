@@ -1,0 +1,3 @@
+// webp.mjs <outdir> name=in.png[:quality[:width]] ...
+import sharp from 'sharp'; import fs from 'node:fs'; const [,,o,...a]=process.argv; fs.mkdirSync(o,{recursive:true}); let T=0;
+await Promise.all(a.map(async s=>{ const [k,r]=s.split('='); const [f,q='80',w]=r.split(':'); let i=sharp(f); if(w) i=i.resize({width:+w,kernel:'lanczos3'}); const p=`${o}/${k}.webp`; await i.webp({quality:+q,effort:6,smartSubsample:true,alphaQuality:55}).toFile(p); const z=fs.statSync(p).size; T+=z; console.log(k,(z/1024).toFixed(0)+'K'); })); console.log('total',(T/1024).toFixed(0)+'K');

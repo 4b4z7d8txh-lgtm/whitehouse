@@ -1,8 +1,9 @@
 /**
- * Procedural texture generation. Every image in Atelier is drawn here with
- * the 2D canvas API — nothing is downloaded.
+ * Surface patterns. Photographic tiles are tinted here to any chosen colour;
+ * stripes and dots, and the stand-in for any photograph that is missing, are
+ * drawn with the 2D canvas API.
  *
- * Tiles are generated at a known real-world size (metres) and a pixel density
+ * Tiles are made at a known real-world size (metres) and a pixel density
  * (pixels per metre), so a pattern always appears at a believable scale on
  * whatever surface it is applied to.
  */
@@ -152,12 +153,106 @@ const TILE_M: Record<TextureKind, [number, number]> = {
   sisal: [0.12, 0.12],
 };
 
+/** The same for photographic tiles. */
+const PHOTO_M: Partial<Record<TextureKind | 'wood', [number, number]>> = {
+  limewash: [3.2, 3.2],
+  plaster: [2.8, 2.8],
+  linen: [0.96, 0.96],
+  herringbone: [2.24, 2.24],
+  oak: [2.28, 4.8],
+  travertine: [2.4, 2.4],
+  zellige: [1.2, 1.2],
+  metal: [0.6, 0.6],
+  concrete: [3.2, 3.2],
+  terrazzo: [1.6, 1.6],
+  checker: [1.6, 1.6],
+  sisal: [0.48, 0.48],
+  wood: [0.5, 1],
+};
+const photos = new Map<string, CanvasImageSource>();
+export const setPhoto = (name: string, img: CanvasImageSource) => void photos.set(name, img);
+export const hasPhoto = (kind: string) => photos.has(kind);
+export const tileSize = (kind: TextureKind): [number, number] => (photos.has(kind) && PHOTO_M[kind]) || TILE_M[kind];
+
+const TO_LINEAR = Float32Array.from({ length: 256 }, (_, i) => (i <= 10.31475 ? i / 255 / 12.92 : Math.pow((i / 255 + 0.055) / 1.055, 2.4)));
+const TO_SRGB = Uint8Array.from({ length: 4097 }, (_, i) => {
+  const v = i / 4096;
+  return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+});
+/** A photographic tile holds, for each point, how much lighter or darker it is than average (0.5 is average). */
+const dye = (hex: string) => hexToRgb(hex).map((c) => Uint8Array.from({ length: 256 }, (_, v) => TO_SRGB[Math.min(4096, Math.round(TO_LINEAR[c] * TO_LINEAR[v] * 2 * 4096))]));
+
+/** The second colour of the marble checker. */
+const other = (color: string) => (luminance(color) > 0.5 ? mix(color, '#3a3633', 0.72) : mix(color, '#f2efe9', 0.75));
+
+function photoTile(ctx: CanvasRenderingContext2D, kind: string, color: string | null, W: number, H: number) {
+  ctx.imageSmoothingQuality = 'high';
+  if (kind === 'terrazzo' && color) {
+    // stone chips over the chosen colour
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(photos.get(kind)!, 0, 0, W, H);
+    return;
+  }
+  ctx.drawImage(photos.get(kind)!, 0, 0, W, H);
+  if (!color) return;
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const [r, g, b] = dye(color);
+  const [r2, g2, b2] = kind === 'checker' ? dye(other(color)) : [r, g, b];
+  const s = W / 4;
+  for (let y = 0, i = 0; y < H; y++) {
+    const row = Math.floor(y / s);
+    for (let x = 0; x < W; x++, i += 4) {
+      const second = kind === 'checker' && (row + Math.floor(x / s)) % 2 === 1;
+      d[i] = (second ? r2 : r)[d[i]];
+      d[i + 1] = (second ? g2 : g)[d[i + 1]];
+      d[i + 2] = (second ? b2 : b)[d[i + 2]];
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 const tileCache = new Map<string, HTMLCanvasElement>();
+
+/** The untinted tile at a given density (used to add back detail finer than a painted surface can hold). */
+export function plainTile(kind: TextureKind, ppm: number): HTMLCanvasElement {
+  const [mw, mh] = tileSize(kind);
+  const c = makeCanvas(mw * ppm, mh * ppm);
+  photoTile(ctx2d(c), kind, null, c.width, c.height);
+  return c;
+}
+
+/** Plain timber with the grain running across, for stair treads. */
+export function fillTimber(ctx: CanvasRenderingContext2D, color: string, ppm: number, w: number, h: number) {
+  if (!photos.has('wood')) return fillPattern(ctx, 'oak', color, ppm, 0, 0, w, h);
+  const [mw, mh] = PHOTO_M.wood!;
+  const c = makeCanvas(mw * ppm, mh * ppm);
+  photoTile(c.getContext('2d', { willReadFrequently: true })!, 'wood', color, c.width, c.height);
+  ctx.save();
+  ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = ctx.createPattern(c, 'repeat')!;
+  ctx.fillRect(0, -w, h, w);
+  ctx.restore();
+}
 
 export function getTile(kind: TextureKind, color: string, ppm: number): HTMLCanvasElement {
   const key = `${kind}|${color}|${Math.round(ppm)}`;
   const hit = tileCache.get(key);
   if (hit) return hit;
+  if (kind === 'solid' || photos.has(kind)) {
+    const [mw, mh] = kind === 'solid' ? [8 / ppm, 8 / ppm] : tileSize(kind);
+    const c = makeCanvas(mw * ppm, mh * ppm);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    if (kind === 'solid') {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, c.width, c.height);
+    } else photoTile(ctx, kind, color, c.width, c.height);
+    if (tileCache.size > 60) tileCache.delete(tileCache.keys().next().value!);
+    tileCache.set(key, c);
+    return c;
+  }
   const [mw, mh] = TILE_M[kind];
   const W = Math.max(8, Math.round(mw * ppm));
   const H = Math.max(8, Math.round(mh * ppm));
@@ -568,71 +663,6 @@ export function fillPattern(
   ctx.fillRect(x, y, w, h);
 }
 
-// ---------------------------------------------------------------- bump maps
-
-export type BumpKind = 'plaster' | 'wood' | 'fabric' | 'none';
-
-/** Size (m) one bump tile covers. */
-export const BUMP_M: Record<BumpKind, number> = { plaster: 1.2, wood: 0.8, fabric: 0.12, none: 1 };
-
-const bumpCache = new Map<BumpKind, HTMLCanvasElement>();
-
-export function getBumpCanvas(kind: BumpKind): HTMLCanvasElement {
-  const hit = bumpCache.get(kind);
-  if (hit) return hit;
-  const S = kind === 'none' ? 4 : 512;
-  const c = makeCanvas(S, S);
-  const ctx = ctx2d(c);
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, S, S);
-  const r = rng(77 + kind.length);
-  if (kind === 'plaster') {
-    cloudy(ctx, S, S, '#808080', 160, 8, 70, 0.35, 0.5, 31);
-    cloudy(ctx, S, S, '#808080', 500, 2, 8, 0.3, 0.45, 32);
-    speckle(ctx, S, S, 10, 33);
-    soften(c, 1.2);
-  } else if (kind === 'wood') {
-    for (let i = 0; i < 220; i++) {
-      const x = r() * S;
-      ctx.strokeStyle = rgba(r() > 0.5 ? '#000000' : '#ffffff', 0.08 + r() * 0.1);
-      ctx.lineWidth = 0.6 + r() * 1.8;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      for (let t = 0; t <= 1.0001; t += 0.05) ctx.lineTo(x + Math.sin(t * Math.PI * 2 * 2 + i) * 3, t * S);
-      ctx.stroke();
-    }
-    speckle(ctx, S, S, 6, 34);
-    soften(c, 0.8);
-  } else if (kind === 'fabric') {
-    const step = 8;
-    for (let y = 0; y < S; y += step) {
-      for (let x = 0; x < S; x += step) {
-        const odd = ((x + y) / step) % 2 === 0;
-        const g = ctx.createLinearGradient(x, y, odd ? x + step : x, odd ? y : y + step);
-        g.addColorStop(0, '#5a5a5a');
-        g.addColorStop(0.5, '#b0b0b0');
-        g.addColorStop(1, '#5a5a5a');
-        ctx.fillStyle = g;
-        ctx.fillRect(x, y, step, step);
-      }
-    }
-    speckle(ctx, S, S, 8, 35);
-    soften(c, 0.8);
-  }
-  bumpCache.set(kind, c);
-  return c;
-}
-
-/** Blur a canvas in place (wrap-aware enough for soft bump detail). */
-function soften(c: HTMLCanvasElement, px: number) {
-  const tmp = makeCanvas(c.width, c.height);
-  const t = ctx2d(tmp);
-  t.filter = `blur(${px}px)`;
-  t.drawImage(c, 0, 0);
-  const ctx = ctx2d(c);
-  ctx.drawImage(tmp, 0, 0);
-}
-
 // ---------------------------------------------------------------- special bases
 
 /** A woven wool rug: field, border bands and soft fibre noise. */
@@ -724,66 +754,5 @@ export function makeArtwork(seed: number, w = 512, h = 640): HTMLCanvasElement {
   // paper grain
   cloudy(ctx, w, h, '#d8d0c2', 40, 20, 90, 0.1, 0.12, seed);
   speckle(ctx, w, h, 8, seed + 1);
-  return c;
-}
-
-// ---------------------------------------------------------------- exterior
-
-/** Distant sky and treeline seen through the window (grey-scale lit by tint). */
-export function makeGardenLayer(kind: 'far' | 'near'): HTMLCanvasElement {
-  const W = 1024;
-  const H = 512;
-  const c = makeCanvas(W, H);
-  const ctx = ctx2d(c);
-  const r = rng(kind === 'far' ? 5 : 9);
-  if (kind === 'far') {
-    // distant treeline, very soft
-    ctx.filter = 'blur(10px)';
-    for (let i = 0; i < 70; i++) {
-      const x = r() * W;
-      const y = H * (0.58 + r() * 0.12);
-      const rad = 30 + r() * 70;
-      ctx.fillStyle = rgba(mix('#7d8f6e', '#a9b8a0', r()), 0.85);
-      ctx.beginPath();
-      ctx.arc(x, y, rad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#8c9a78';
-    ctx.fillRect(0, H * 0.7, W, H * 0.3);
-    ctx.filter = 'none';
-  } else {
-    ctx.clearRect(0, 0, W, H);
-    ctx.filter = 'blur(6px)';
-    // near foliage at bottom and sides
-    for (let i = 0; i < 160; i++) {
-      const side = r();
-      let x: number;
-      let y: number;
-      if (side < 0.55) {
-        x = r() * W;
-        y = H * (0.72 + r() * 0.3);
-      } else if (side < 0.78) {
-        x = r() * W * 0.18;
-        y = r() * H;
-      } else {
-        x = W - r() * W * 0.22;
-        y = H * 0.1 + r() * H;
-      }
-      const rad = 14 + r() * 46;
-      ctx.fillStyle = rgba(mix('#4f6146', '#93a57f', r()), 0.9);
-      ctx.beginPath();
-      ctx.arc(x, y, rad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.filter = 'none';
-  }
-  return c;
-}
-
-/** Soft round sprite for dust motes. */
-export function makeSoftDot(): HTMLCanvasElement {
-  const c = makeCanvas(64, 64);
-  const ctx = ctx2d(c);
-  blob(ctx, 32, 32, 32, '#ffffff', 1);
   return c;
 }

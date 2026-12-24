@@ -9,14 +9,13 @@ interface Key {
   skyBottom: string;
   foliage: string;
   outside: number;
-  window: number;
-  windowColor: string;
-  hemiSky: string;
-  hemiGround: string;
-  hemi: number;
-  env: number;
   lamps: number;
-  dust: number;
+  /** Colour and strength of light from the open sky. */
+  skyLight: string;
+  skyPower: number;
+  /** How bright rooms should feel, and how much of the sky's light the garden shows. */
+  level: number;
+  outdoor: number;
 }
 
 const KEYS: Key[] = [
@@ -28,14 +27,11 @@ const KEYS: Key[] = [
     skyBottom: '#f6e6d0',
     foliage: '#c9d6b4',
     outside: 1.45,
-    window: 2.4,
-    windowColor: '#f3ece2',
-    hemiSky: '#eef0ec',
-    hemiGround: '#a99a88',
-    hemi: 0.34,
-    env: 0.45,
     lamps: 0,
-    dust: 1,
+    skyLight: '#e3ebf6',
+    skyPower: 4.4,
+    level: 0.95,
+    outdoor: 0.24,
   },
   {
     sun: [-1.5, 11, -8],
@@ -45,31 +41,25 @@ const KEYS: Key[] = [
     skyBottom: '#eef1ec',
     foliage: '#c4d4ad',
     outside: 1.6,
-    window: 2.8,
-    windowColor: '#f5f3ee',
-    hemiSky: '#f2f2ee',
-    hemiGround: '#a89886',
-    hemi: 0.38,
-    env: 0.5,
     lamps: 0,
-    dust: 0.8,
+    skyLight: '#edf1f7',
+    skyPower: 5.4,
+    level: 1,
+    outdoor: 0.24,
   },
   {
     sun: [-8.5, 3.3, -8],
-    sunColor: '#ff9e5e',
-    sunIntensity: 3.2,
-    skyTop: '#5d6c92',
+    sunColor: '#ffb27a',
+    sunIntensity: 2.6,
+    skyTop: '#5a6e93',
     skyBottom: '#f3a877',
     foliage: '#8a8a78',
     outside: 0.9,
-    window: 1.1,
-    windowColor: '#f0b58e',
-    hemiSky: '#8e93ab',
-    hemiGround: '#7d6a5c',
-    hemi: 0.24,
-    env: 0.26,
     lamps: 1,
-    dust: 1.2,
+    skyLight: '#8e9fc0',
+    skyPower: 1.2,
+    level: 0.2,
+    outdoor: 0.2,
   },
 ];
 
@@ -82,14 +72,10 @@ export interface Daylight {
   skyBottom: THREE.Color;
   foliage: THREE.Color;
   outside: number;
-  window: number;
-  windowColor: THREE.Color;
-  hemiSky: THREE.Color;
-  hemiGround: THREE.Color;
-  hemi: number;
-  env: number;
   lamps: number;
-  dust: number;
+  skyLight: THREE.Color;
+  level: number;
+  outdoor: number;
 }
 
 const ca = new THREE.Color();
@@ -113,14 +99,10 @@ export const daylight: Daylight = {
   skyBottom: new THREE.Color(),
   foliage: new THREE.Color(),
   outside: 1,
-  window: 1,
-  windowColor: new THREE.Color(),
-  hemiSky: new THREE.Color(),
-  hemiGround: new THREE.Color(),
-  hemi: 0,
-  env: 0,
   lamps: 0,
-  dust: 0,
+  skyLight: new THREE.Color(),
+  level: 1,
+  outdoor: 0,
 };
 
 export function sampleDaylight(t: number): Daylight {
@@ -130,23 +112,19 @@ export function sampleDaylight(t: number): Daylight {
   const s = f * f * (3 - 2 * f);
   const a = KEYS[i];
   const b = KEYS[i + 1];
-  const n = (k: 'sunIntensity' | 'outside' | 'window' | 'hemi' | 'env' | 'lamps' | 'dust') => a[k] + (b[k] - a[k]) * s;
+  const n = (k: 'sunIntensity' | 'outside' | 'lamps' | 'skyPower' | 'level' | 'outdoor') => a[k] + (b[k] - a[k]) * s;
   daylight.sunPos.set(...a.sun).lerp(new THREE.Vector3(...b.sun), s);
   daylight.sunDir.copy(daylight.sunPos).normalize();
   lerpColor(daylight.sunColor, a.sunColor, b.sunColor, s);
   lerpColor(daylight.skyTop, a.skyTop, b.skyTop, s);
   lerpColor(daylight.skyBottom, a.skyBottom, b.skyBottom, s);
   lerpColor(daylight.foliage, a.foliage, b.foliage, s);
-  lerpColor(daylight.windowColor, a.windowColor, b.windowColor, s);
-  lerpColor(daylight.hemiSky, a.hemiSky, b.hemiSky, s);
-  lerpColor(daylight.hemiGround, a.hemiGround, b.hemiGround, s);
   daylight.sunIntensity = n('sunIntensity');
   daylight.outside = n('outside');
-  daylight.window = n('window');
-  daylight.hemi = n('hemi');
-  daylight.env = n('env');
   daylight.lamps = n('lamps');
-  daylight.dust = n('dust');
+  lerpColor(daylight.skyLight, a.skyLight, b.skyLight, s).multiplyScalar(n('skyPower'));
+  daylight.level = n('level');
+  daylight.outdoor = n('outdoor');
   return daylight;
 }
 

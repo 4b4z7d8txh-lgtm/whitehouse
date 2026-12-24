@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer, N8AO, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { BlendFunction, ToneMappingMode } from 'postprocessing';
+import { Bloom, EffectComposer, N8AO } from '@react-three/postprocessing';
 import { FirstPersonControls } from '../controls/FirstPersonControls';
 import { LITE } from '../lib/device';
 import { Interaction } from '../systems/Interaction';
@@ -9,6 +8,7 @@ import { PaintingSystem } from '../systems/PaintingSystem';
 import { PlacementSystem } from '../systems/PlacementSystem';
 import { registry } from '../systems/registry';
 import { useAtelier } from '../store/useAtelierStore';
+import { Grade } from './Grade';
 import { House } from './House';
 import { Lighting } from './Lighting';
 
@@ -37,16 +37,14 @@ function Effects() {
       <N8AO
         enabled={ao}
         halfRes
-        quality="performance"
-        aoRadius={0.7}
-        distanceFalloff={0.6}
-        intensity={2.2}
-        color="#2a2018"
+        quality="medium"
+        aoRadius={0.4}
+        distanceFalloff={0.5}
+        intensity={1.7}
+        color="#17110c"
       />
-      <Bloom mipmapBlur intensity={0.28} luminanceThreshold={1.0} luminanceSmoothing={0.35} radius={0.7} />
-      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <Vignette offset={0.32} darkness={0.38} />
-      <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.05} />
+      <Bloom mipmapBlur intensity={0.22} luminanceThreshold={1.2} luminanceSmoothing={0.5} radius={0.72} />
+      <Grade />
     </EffectComposer>
   );
 }

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { audio } from '../lib/audio';
 import { history } from '../lib/history';
-import { FINISHES, FLOORS, PALETTE, swatchName, TEXTURES, type FinishKind, type TextureKind } from '../lib/palette';
-import { TextureThumb } from './MaterialInspector';
+import { FINISHES, FLOORS, type FinishKind, type TextureKind } from '../lib/palette';
 import { bumpForTexture, fillSurface, surfaces } from '../lib/paint';
 import { getState, useAtelier } from '../store/useAtelierStore';
+import { ColourChart, Section, Segmented } from './Controls';
 import { Icon } from './Icons';
+import { CHART, FAMILY, TextureGrid, TextureThumb } from './MaterialInspector';
 
 /**
  * The pattern and finish chosen in this panel. They start fresh each time a
@@ -22,7 +23,7 @@ function apply(patch: { color?: string; texture?: TextureKind; finish?: FinishKi
   const surface = s.selectedSurface ? surfaces.get(s.selectedSurface) : null;
   if (!surface) return;
   const color = patch.color ?? s.color;
-  fillSurface(surface, look.texture, color, `Recolour ${surface.label}`, { finish: look.finish, bump: bumpForTexture(look.texture) });
+  fillSurface(surface, look.texture, color, `Recolour ${surface.label}`, { finish: look.finish, bump: bumpForTexture(look.texture, color) });
   audio.tick('fill');
   // a colour or a floor is the final choice: close the panel and show the room
   if (close) s.set({ selectedSurface: null });
@@ -56,95 +57,64 @@ export function SurfacePanel() {
   const open = !!surface && tool === 'surface';
   const isFloor = !!surface && surface.id.endsWith('-floor');
 
+  const what = surface?.label.toLowerCase() ?? '';
+
   return (
-    <aside className={`inspector surface-panel glass ${open ? 'open' : ''}`} aria-hidden={!open}>
+    <aside className={`panel inspector ${open ? 'open' : ''}`} aria-hidden={!open} aria-label="Whole surface">
       {surface && (
         <>
-          <header>
-            <div>
-              <p className="eyebrow">Whole surface</p>
-              <h3>{surface.label}</h3>
-            </div>
-            <button className="icon-btn" onClick={() => set({ selectedSurface: null })} aria-label="Done">
-              <Icon.close size={16} />
-            </button>
-          </header>
-          <p className="inspector-note">
-            Tap a {isFloor ? 'floor or a ' : ''}colour and the whole {surface.label.toLowerCase()} changes at once.
-          </p>
-
-          {isFloor && (
-            <div className="field">
-              <span className="eyebrow">Flooring</span>
-              <div className="sp-floors">
-                {FLOORS.map((f) => (
-                  <button
-                    key={f.name}
-                    className={`floor-card ${f.texture === texture && f.color === color ? 'on' : ''}`}
-                    onClick={() => apply({ texture: f.texture, color: f.color, finish: f.finish }, true)}
-                  >
-                    <TextureThumb kind={f.texture} color={f.color} />
-                    <span>{f.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="field">
-            <span className="eyebrow">
-              Colour <span className="mi-current">{swatchName(color)}</span>
-            </span>
-            <div className="sp-palette">
-              {PALETTE.flatMap((g) => g.swatches).map((w) => (
-                <button
-                  key={w.hex}
-                  className={`swatch ${w.hex === color ? 'on' : ''}`}
-                  style={{ background: w.hex }}
-                  aria-label={w.name}
-                  onClick={() => apply({ color: w.hex }, true)}
-                />
-              ))}
-              <label className="swatch custom sp-custom" style={{ background: color }} aria-label="Custom colour">
-                <Icon.pipette size={13} />
-                <input type="color" value={color} onChange={(e) => set({ color: e.target.value })} onBlur={(e) => apply({ color: e.target.value }, true)} />
-              </label>
-            </div>
-          </div>
-
-          <div className="field">
-            <span className="eyebrow">Finish</span>
-            <div className="segmented small">
-              {FINISHES.map((f) => (
-                <button key={f.id} className={f.id === finish ? 'on' : ''} onClick={() => apply({ finish: f.id })}>
-                  {f.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="field">
-            <span className="eyebrow">Pattern</span>
-            <div className="sp-chips">
-              {TEXTURES.map((t) => (
-                <button key={t.id} className={`chip ${t.id === texture ? 'on' : ''}`} onClick={() => apply({ texture: t.id })}>
-                  {t.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="inspector-actions">
+          <header className="panel-head">
+            <h2>{surface.label}</h2>
             <button
-              className="ghost-btn"
+              className="icon-btn"
               disabled={!canUndo}
               onClick={() => {
                 const l = history.undo();
                 if (l) audio.tick('soft');
               }}
+              aria-label="Undo"
             >
-              <Icon.undo size={16} /> Undo
+              <Icon.undo />
             </button>
+            <button className="icon-btn" onClick={() => set({ selectedSurface: null })} aria-label="Done">
+              <Icon.close />
+            </button>
+          </header>
+          <div className="panel-scroll">
+            {isFloor && (
+              <Section title="Flooring" note={`Tap one to lay it across the whole ${what}.`}>
+                <div className="thumbs">
+                  {FLOORS.map((f) => {
+                    const on = f.texture === texture && f.color === color;
+                    return (
+                      <button key={f.name} className={`thumb ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => apply({ texture: f.texture, color: f.color, finish: f.finish }, true)}>
+                        <TextureThumb kind={f.texture} color={f.color} />
+                        <span>{f.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Section>
+            )}
+
+            <Section title="Colour" note={isFloor ? undefined : `Tap one to repaint the whole ${what}.`}>
+              <ColourChart
+                value={color}
+                colours={CHART}
+                rows={FAMILY}
+                onPick={(hex) => apply({ color: hex }, true)}
+                onCustom={(hex) => set({ color: hex })}
+                onCustomDone={(hex) => apply({ color: hex }, true)}
+              />
+            </Section>
+
+            <Section title="Finish">
+              <Segmented label="Finish" options={FINISHES} value={finish} onPick={(id) => apply({ finish: id })} />
+            </Section>
+
+            <Section title="Pattern">
+              <TextureGrid color={color} value={texture} onPick={(id) => apply({ texture: id })} />
+            </Section>
           </div>
         </>
       )}
