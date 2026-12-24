@@ -47,7 +47,7 @@ if __name__=='__main__':
         ii=edt(~(A[...,0]+A[...,1]>1e-7),return_distances=False,return_indices=True); A=A[ii[0],ii[1]]; B=B[ii[0],ii[1]]; h,wd=A.shape[:2]
         if x+wd+2>AW: x=0; y+=rh; rh=0
         pad=lambda a: np.pad(a,((1,1),(1,1),(0,0)),mode='edge'); OA[y:y+h+2,x:x+wd+2]=pad(np.stack([(A[...,0]/scale['sky'])**(1/PW),(A[...,1]/scale['bounce'])**(1/PW),A[...,2]],-1)); OB[y:y+h+2,x:x+wd+2]=pad((B/scale['sun'])**(1/PW)); s=next(q for q in SF if q['id']==sid)
-        meta['surfaces'][sid]=[x+1,y+1,round(s['w']*s['ppm'],3),round(s['h']*s['ppm'],3)]+[round(float(v),3) for v in w]; x+=wd+2; rh=max(rh,h+2)
+        meta['surfaces'][sid]=[x+1,y+1,round(s['w']*s['ppm'],3),round(s['h']*s['ppm'],3)]+[round(float(v),3) for v in w]+[round(float(v),5) for v in(A[...,0].mean(),A[...,1].mean(),*B.mean((0,1)))]; x+=wd+2; rh=max(rh,h+2)
     HH=y+rh; meta.update(size=[AW,HH],scale=scale,power=PW,probes=o)
     # a little noise spreads the 8-bit steps, which the app blurs away again
     for n,O in(('a',OA),('b',OB)): q=np.clip(O[:HH],0,1)*255; Image.fromarray(np.clip(np.floor(q+r.random(q.shape)*(q>0)),0,255).astype(np.uint8)).save(D+f'/light_{n}.png')

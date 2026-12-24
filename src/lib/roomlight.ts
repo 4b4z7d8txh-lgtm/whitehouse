@@ -30,7 +30,12 @@ interface RoomGrid {
   min: [number, number, number];
   max: [number, number, number];
 }
-type SurfaceRect = [x: number, y: number, w: number, h: number, floor: number, walls: number, ceiling: number];
+/** Where a surface lies in the atlas, which surfaces its bounced light comes from, and the average light on it. */
+type SurfaceRect = [
+  x: number, y: number, w: number, h: number,
+  floor: number, walls: number, ceiling: number,
+  sky: number, bounce: number, morning: number, midday: number, evening: number,
+];
 const GRIDS = meta.rooms as unknown as Record<string, RoomGrid>;
 const RECTS = meta.surfaces as unknown as Record<string, SurfaceRect>;
 const [AW, AH] = meta.size as [number, number];
@@ -275,6 +280,12 @@ export interface LitOptions {
   edit?: (s: Shader) => void;
 }
 
+/**
+ * With edges smoothed, a pixel on the rim of a thin triangle reads its values from just outside it, where the
+ * shading of a tight fold runs past black or white and leaves specks. `centroid` keeps the reading inside.
+ */
+const inside = (part: 'color_pars_vertex' | 'color_pars_fragment') => THREE.ShaderChunk[part].replace('varying', 'centroid varying');
+
 /** Light a material with the room it is in. */
 export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = {}): T {
   if (o.outdoor) m.defines = { ...m.defines, AT_OUTDOOR: '' };
@@ -283,6 +294,7 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
     Object.assign(s.uniforms, shared, o.uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 atWorld;')
+      .replace('#include <color_pars_vertex>', inside('color_pars_vertex'))
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
@@ -293,6 +305,7 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
         atWorld = (modelMatrix * atW).xyz;`,
       );
     s.fragmentShader = s.fragmentShader
+      .replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${ROOM_GLSL}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${INDIRECT}`);
     o.edit?.(s as Shader);
@@ -408,7 +421,7 @@ export function setBake(bin: ArrayBuffer, a: THREE.Texture, b: THREE.Texture) {
       sun: { value: new THREE.Color() },
       hour: { value: new THREE.Vector3() },
       tint: { value: Array.from({ length: N * 3 }, () => new THREE.Color(1, 1, 1)) },
-      gain: { value: new Array(N).fill(1) },
+      gain: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) },
       glow: { value: Array.from({ length: N }, () => new THREE.Color(0, 0, 0)) },
     },
     vertexShader: /* glsl */ `
@@ -420,7 +433,7 @@ export function setBake(bin: ArrayBuffer, a: THREE.Texture, b: THREE.Texture) {
       uniform sampler2D a, b;
       uniform vec3 sky, sun, hour;
       uniform vec3 tint[${N * 3}];
-      uniform float gain[${N}];
+      uniform vec3 gain[${N}];
       uniform vec3 glow[${N}];
       in vec2 p; flat in vec4 lim; flat in vec4 what;
       out vec4 frag;
@@ -456,6 +469,9 @@ const hour = new THREE.Vector3();
 let last = '';
 /** Overall brightness wanted for a typical room, before tone mapping. */
 const WANT = 0.52;
+/** How far the eye gets used to the colour of daylight: white paint looks white, yet a sunny room stays a little warm. */
+const ADAPT = 0.8;
+const CHANNELS = ['r', 'g', 'b'] as const;
 
 function relight(gl: THREE.WebGLRenderer, day: Daylight, t: number) {
   if (!quads || !probes) return;
@@ -469,15 +485,29 @@ function relight(gl: THREE.WebGLRenderer, day: Daylight, t: number) {
   u.sun.value.copy(sunL);
   u.hour.value.copy(hour);
   const all = new THREE.Color();
+  const cast = new THREE.Color();
   let base = 0;
   ROOMS.forEach((room, r) => {
     const g = GRIDS[room.id];
     const m = roomMean[r];
     // the eye adapts: small, dim rooms are lifted most of the way to a comfortable level
-    const level = lum(skyL) * (m.sky + m.bounce) + lum(sunL) * (m.sun[0] * hour.x + m.sun[1] * hour.y + m.sun[2] * hour.z);
-    const gain = THREE.MathUtils.clamp(Math.pow((WANT * day.level) / Math.max(level, 1e-5), 0.8), 0.7, 14);
-    u.gain.value[r] = gain;
+    const sunlit = m.sun[0] * hour.x + m.sun[1] * hour.y + m.sun[2] * hour.z;
+    const level = lum(skyL) * (m.sky + m.bounce) + lum(sunL) * sunlit;
+    const bright = THREE.MathUtils.clamp(Math.pow((WANT * day.level) / Math.max(level, 1e-5), 0.8), 0.7, 14);
     const q = tints[r];
+    // it adapts to the colour of the light too, judged by what falls on the walls and ceiling. They count as grey here,
+    // so a painted room still takes on its colour, and lamplight is left as warm as it is
+    cast.setRGB(0, 0, 0);
+    for (const [part, share] of [['walls', 0.6], ['ceiling', 0.4]] as const) {
+      const [, , , , f, w, c, sky, bounce, ...sun] = RECTS[`${room.id}-${part}`];
+      const grey = lum(q.walls) * w + lum(q.ceiling) * c;
+      const n = sun[0] * hour.x + sun[1] * hour.y + sun[2] * hour.z;
+      for (const k of CHANNELS) cast[k] += share * (skyL[k] * sky + (skyL[k] * bounce + sunL[k] * n) * (q.floor[k] * f + grey));
+    }
+    const mean = Math.max(lum(cast), 1e-5);
+    const gain: THREE.Color = u.gain.value[r];
+    for (const k of CHANNELS) gain[k] = Math.pow(mean / Math.max(cast[k], 1e-5), ADAPT * (1 - day.lamps));
+    gain.multiplyScalar((bright * mean) / Math.max(lum(cast.multiply(gain)), 1e-5));
     u.tint.value[r * 3].copy(q.floor);
     u.tint.value[r * 3 + 1].copy(q.walls);
     u.tint.value[r * 3 + 2].copy(q.ceiling);
@@ -501,9 +531,9 @@ function relight(gl: THREE.WebGLRenderer, day: Daylight, t: number) {
             const sn = probes![p + 8 + k] * hour.x + probes![p + 12 + k] * hour.y + probes![p + 16 + k] * hour.z;
             const o = (((base + z) * NY * 4 + k * NY + y) * NX + xx) * 4;
             const lamp = k ? 0 : amb;
-            probeData[o] = THREE.DataUtils.toHalfFloat((skyL.r * (sd + sb * all.r) + sunL.r * sn * all.r) * gain + lamp * GLOW.r * all.r);
-            probeData[o + 1] = THREE.DataUtils.toHalfFloat((skyL.g * (sd + sb * all.g) + sunL.g * sn * all.g) * gain + lamp * GLOW.g * all.g);
-            probeData[o + 2] = THREE.DataUtils.toHalfFloat((skyL.b * (sd + sb * all.b) + sunL.b * sn * all.b) * gain + lamp * GLOW.b * all.b);
+            probeData[o] = THREE.DataUtils.toHalfFloat((skyL.r * (sd + sb * all.r) + sunL.r * sn * all.r) * gain.r + lamp * GLOW.r * all.r);
+            probeData[o + 1] = THREE.DataUtils.toHalfFloat((skyL.g * (sd + sb * all.g) + sunL.g * sn * all.g) * gain.g + lamp * GLOW.g * all.g);
+            probeData[o + 2] = THREE.DataUtils.toHalfFloat((skyL.b * (sd + sb * all.b) + sunL.b * sn * all.b) * gain.b + lamp * GLOW.b * all.b);
           }
         }
     base += nz;

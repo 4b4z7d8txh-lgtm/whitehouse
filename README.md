@@ -120,7 +120,8 @@ Tool shortcuts: 1 Whole · 2 Brush · 3 Roller · 4 Spray · 5 Fill · 6 Eraser 
   reset.
 - **Lighting.** Daylight was traced once, ahead of time, for every wall, floor and
   ceiling and for points in the air of each room. `src/lib/roomlight.ts` recombines it for
-  any hour and tints the bounced light with the colours the rooms are painted. On top of
+  any hour, tints the bounced light with the colours the rooms are painted, and adapts to
+  the colour of the daylight as the eye does, so white paint looks white. On top of
   that come a shadow-casting sun, lamps that light only the room they are in, and
   reflections taken from each room itself. `src/lib/daylight.ts` blends Morning, Afternoon
   and Evening keyframes. Post-processing adds N8AO ambient occlusion, bloom and a
