@@ -14,10 +14,11 @@ function offline(): Plugin {
         './',
         './index.html',
         './manifest.webmanifest',
-        './icons/icon-192.png',
-        './icons/icon-512.png',
-        './icons/maskable-512.png',
-        './icons/apple-touch-icon.png',
+        './icons/atelier-180.png',
+        './icons/atelier-192.png',
+        './icons/atelier-512.png',
+        './icons/atelier-maskable.png',
+        './icons/atelier-tab.png',
         ...Object.keys(bundle).filter((f) => f !== 'index.html').map((f) => `./${f}`),
       ];
       const version = Date.now().toString(36);

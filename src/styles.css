@@ -494,7 +494,8 @@ input[type='range']::-moz-range-thumb {
 
 .mark {
   flex: none;
-  color: var(--blue);
+  border-radius: 22%;
+  box-shadow: 0 0 0 1px rgba(20, 22, 24, 0.1);
 }
 
 .house-name {
@@ -2059,10 +2060,6 @@ input[type='range'].sky {
   isolation: isolate;
   width: min(600px, calc(100vw - 40px));
   animation: rise 0.9s var(--ease) 0.15s both;
-}
-
-.title .mark {
-  color: var(--blue);
 }
 
 .title .brand {

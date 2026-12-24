@@ -190,6 +190,7 @@ traced daylight does not. Run the light scripts again afterwards (`tools/studio/
   data, images and 3D models: Amazon.com. Credit for building the dataset, archives and
   benchmark sets: Matthieu Guillaumin, Thomas Dideriksen, Kenan Deng and Himanshu Arora
   (Amazon.com), Jasmine Collins and Jitendra Malik (UC Berkeley). The models and textures
-  were resized, simplified and recoloured for this app; Amazon does not endorse it.
+  were resized, simplified and recoloured for this app; Amazon does not endorse it. The
+  walnut in the app icon is one of these photographs too.
 - Icons: [Lucide](https://lucide.dev), ISC licence. Typeface:
   [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), SIL Open Font License.

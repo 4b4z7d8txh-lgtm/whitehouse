@@ -20,6 +20,11 @@ embreex, and for the `.mjs` files `playwright`, `sharp`, `meshoptimizer` and
 Relief pictures (`-n`) are grey, with their three channels stacked one above the other;
 `reliefs.json` holds how much steeper than real each one is stored.
 
+**Icon** (`icon/`). `icon.py` joins the A from three boards cut out of a photograph of real
+walnut (its address is in the script) and lights it from the top left; `sizes.py` cuts
+every size from it, and the mark in the app. Give new icons new file names, because phones
+remember an icon by its address.
+
 **Garden** (`grove/`). `panorama.py` pictures the garden all the way round, with trees
 from `trees.py`; `encode.py` saves it for the app.
 
