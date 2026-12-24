@@ -4,8 +4,7 @@
  */
 import type { CameraPose, PlacedObject } from '../store/useAtelierStore';
 import type { FinishKind } from './palette';
-import type { BumpKind } from './textures';
-import { loadSurfaceImage, resetSurface, setFinish, surfaces } from './paint';
+import { loadSurfaceImage, resetSurface, restoreFinish, surfaces, type BumpKind } from './paint';
 
 const DB = 'atelier';
 const STORE = 'kv';
@@ -107,7 +106,7 @@ export async function saveRoom(doc: Omit<RoomDoc, 'finishes' | 'painted' | 'vers
 async function applySurfaces(doc: RoomDoc, get: (id: string) => Promise<Blob | undefined>) {
   for (const s of surfaces.values()) {
     const f = doc.finishes?.[s.id];
-    if (f) setFinish(s, f.finish, f.bump);
+    if (f) restoreFinish(s, f.finish, f.bump, !!doc.painted?.includes(s.id));
   }
   painted.clear();
   // one surface at a time, freeing each decoded image straight away, so the

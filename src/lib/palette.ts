@@ -102,9 +102,35 @@ export const PALETTE: SwatchGroup[] = [
 
 export const ALL_SWATCHES = PALETTE.flatMap((g) => g.swatches);
 
+/** Fabrics, timbers and floors that are not in the paint chart. */
+const TONES: Record<string, string> = {
+  '#e2d6c4': 'Flax',
+  '#d9cfbd': 'Natural Linen',
+  '#c9b79c': 'Oatmeal',
+  '#a9a49a': 'Pewter',
+  '#2f3134': 'Onyx',
+  '#5f6b6d': 'Lead',
+  '#3c4b5f': 'Navy',
+  '#efebe3': 'Soft White',
+  '#efe7da': 'Parchment',
+  '#cdbb9c': 'Wool',
+  '#d2b28c': 'Light Oak',
+  '#b48e68': 'Natural Oak',
+  '#b08a62': 'Oak',
+  '#9c7752': 'Warm Oak',
+  '#6f5644': 'Smoked Oak',
+  '#4a382c': 'Dark Walnut',
+  '#e2d8c9': 'Whitewashed Oak',
+  '#d9ccb6': 'Travertine',
+  '#b0aca4': 'Concrete',
+  '#ebe6dc': 'Terrazzo',
+  '#efebe4': 'Marble',
+  '#c8b693': 'Sisal',
+};
+
 export function swatchName(hex: string): string {
-  const s = ALL_SWATCHES.find((w) => w.hex.toLowerCase() === hex.toLowerCase());
-  return s ? s.name : hex.toUpperCase();
+  const h = hex.toLowerCase();
+  return ALL_SWATCHES.find((w) => w.hex.toLowerCase() === h)?.name ?? TONES[h] ?? hex.toUpperCase();
 }
 
 export type TextureKind =

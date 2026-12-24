@@ -1,5 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { memo, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { input, rig } from '../controls/input';
@@ -7,8 +7,8 @@ import { audio } from '../lib/audio';
 import { history } from '../lib/history';
 import { LITE } from '../lib/device';
 import { CATALOGUE, DecorModel, sizeOf } from '../scene/Catalogue';
-import { lampBulbs } from '../scene/Lighting';
-import { BOUNDS, CEIL, LEVEL_H, faceInward, levelOf, nearestFace } from '../scene/plan';
+import { hideInReflection, roomIndex, setLamps } from '../lib/roomlight';
+import { BOUNDS, CEIL, LEVEL_H, faceInward, levelOf, nearestFace, roomAt } from '../scene/plan';
 import { getState, newId, useAtelier, type PlacedObject } from '../store/useAtelierStore';
 import { aim } from './Interaction';
 import { registry } from './registry';
@@ -48,7 +48,8 @@ export function removeObject(id: string, record = true) {
 export function updateObject(id: string, patch: Partial<PlacedObject>, record = true, label = 'Adjust') {
   const before = getState().objects.find((x) => x.id === id);
   if (!before) return;
-  const after = { ...before, ...patch };
+  // undo and redo hand back whole pieces: those replace, so a piece without a colour of its own gets that back too
+  const after = patch.id ? (patch as PlacedObject) : { ...before, ...patch };
   setObjects((l) => l.map((x) => (x.id === id ? after : x)));
   if (record)
     history.push({
@@ -154,7 +155,7 @@ const PlacedItem = memo(function PlacedItem({ obj }: { obj: PlacedObject }) {
   });
   return (
     <group ref={ref} position={obj.position} quaternion={obj.quaternion} scale={obj.scale}>
-      <DecorModel kind={obj.kind} variant={obj.variant} color={obj.color} />
+      <DecorModel kind={obj.kind} variant={obj.variant} color={obj.color} raised={Math.min(Math.abs(obj.position[1]), Math.abs(obj.position[1] - LEVEL_H)) > 0.05} />
     </group>
   );
 });
@@ -172,7 +173,6 @@ export function PlacementSystem() {
   const touch = useAtelier((s) => s.touch);
   const ghost = useRef<THREE.Group>(null!);
   const carryStart = useRef<PlacedObject | null>(null);
-  const { camera } = useThree();
   const tc = useRef<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const gizmoBefore = useRef<PlacedObject | null>(null);
 
@@ -180,25 +180,45 @@ export function PlacementSystem() {
     if (carryingId) carryStart.current = getState().objects.find((o) => o.id === carryingId) ?? null;
   }, [carryingId]);
 
-  const tmp = useMemo(() => new THREE.Vector3(), []);
+  // loose furniture, previews and handles stay out of the rooms' stored reflections
+  useEffect(() => {
+    const hide = () => {
+      const off: THREE.Object3D[] = [];
+      const drop = (o?: THREE.Object3D | null) => {
+        if (!o?.visible) return;
+        o.visible = false;
+        off.push(o);
+      };
+      for (const o of getState().objects) if (CATALOGUE[o.kind].mount === 'floor') drop(registry.placed.get(o.id));
+      drop(ghost.current);
+      drop(tc.current);
+      registry.overlays.forEach(drop);
+      return () => {
+        for (const o of off) o.visible = true;
+      };
+    };
+    hideInReflection.add(hide);
+    return () => void hideInReflection.delete(hide);
+  }, []);
 
-  useFrame(() => {
-    const s = getState();
-
-    // lamp bulbs for the light pool (nearest three)
-    lampBulbs.length = 0;
-    const lamps = s.objects
-      .filter((o) => CATALOGUE[o.kind].bulb)
-      .map((o) => {
-        const b = CATALOGUE[o.kind].bulb!;
-        const v = new THREE.Vector3(...b)
+  // every lamp in the house, for the evening light
+  useEffect(() => {
+    setLamps(
+      objects.flatMap((o) => {
+        const item = CATALOGUE[o.kind];
+        if (!item.bulb || !item.glow) return [];
+        const position = new THREE.Vector3(...item.bulb)
           .multiplyScalar(o.scale)
           .applyQuaternion(new THREE.Quaternion(...o.quaternion))
           .add(new THREE.Vector3(...o.position));
-        return v;
-      })
-      .sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position));
-    lampBulbs.push(...lamps.slice(0, 3));
+        const { spread, power } = item.glow[Math.min(o.variant, item.glow.length - 1)];
+        return [{ position, spread, power, room: roomIndex(roomAt(position.x, position.z, position.y > LEVEL_H ? 1 : 0)?.id ?? '') }];
+      }),
+    );
+  }, [objects]);
+
+  useFrame(() => {
+    const s = getState();
 
     // gizmo hover state
     registry.gizmoActive = !!(tc.current && (tc.current.axis || tc.current.dragging));
@@ -271,10 +291,14 @@ export function PlacementSystem() {
         s.set({ selectedId: null });
       }
     }
-    void tmp;
   }, -1);
 
   const selectedObj = selectedId ? registry.placed.get(selectedId) : undefined;
+  // a piece selected in the same moment it was added (a duplicate) registers just after this render
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (selectedId && !selectedObj && registry.placed.has(selectedId)) again();
+  }, [selectedId, selectedObj]);
   const showGizmo = !!selectedObj && !locked && !carryingId && tool !== 'place' && mode === 'furnish' && !touch;
 
   return (

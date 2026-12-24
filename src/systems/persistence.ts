@@ -82,12 +82,16 @@ export async function restore() {
 }
 
 export async function saveNow() {
-  if (saving) return;
+  if (saving) {
+    dirty = true; // too late for the save being written, so it goes into the next one
+    return;
+  }
   saving = true;
+  dirty = false; // whatever changes while this is being written belongs to the next save
   try {
     await saveRoom(currentDoc());
-    dirty = false;
   } catch (e) {
+    dirty = true;
     console.warn('Atelier: save failed', e);
   } finally {
     saving = false;

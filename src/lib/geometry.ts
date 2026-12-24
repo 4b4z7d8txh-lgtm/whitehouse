@@ -10,6 +10,8 @@ export interface Cell {
 
 export interface PaintableGeometry {
   geometry: THREE.BufferGeometry;
+  /** Fine mouldings that take their colour from the faces they lie on. */
+  trim: THREE.BufferGeometry | null;
   /** Atlas size in metres. */
   width: number;
   height: number;
@@ -22,6 +24,8 @@ export interface Part {
   position?: [number, number, number];
   rotation?: [number, number, number];
   scale?: [number, number, number];
+  /** Mouldings in the part's own coordinates, each lying on one of its flat faces (a group of the geometry). */
+  beads?: { face: number; geometry: THREE.BufferGeometry }[];
 }
 
 const PAD = 0.04;
@@ -45,6 +49,9 @@ export function buildPaintable(parts: Part[]): PaintableGeometry {
     cw: number;
     ch: number;
     cell?: Cell;
+    beads: THREE.BufferGeometry[];
+    /** A corner of the face, its place in the picture, and which way the picture runs across it. */
+    from?: { p: THREE.Vector3; u: number; v: number; T: THREE.Vector3; B: THREE.Vector3 };
   }
   const groups: G[] = [];
   const m = new THREE.Matrix4();
@@ -72,7 +79,9 @@ export function buildPaintable(parts: Part[]): PaintableGeometry {
     const gs = g.groups.length ? g.groups : [{ start: 0, count: vcount }];
     const pos = g.attributes.position as THREE.BufferAttribute;
     const uv = g.attributes.uv as THREE.BufferAttribute;
-    for (const grp of gs) {
+    for (const [gi, grp] of gs.entries()) {
+      const beads = (p.beads ?? []).filter((d) => d.face === gi).map((d) => d.geometry.clone().applyMatrix4(m));
+      let from: G['from'];
       const start = grp.start;
       const count = Math.min(grp.count, vcount - start);
       if (count <= 0) continue;
@@ -105,6 +114,7 @@ export function buildPaintable(parts: Part[]): PaintableGeometry {
         if (Math.abs(det) < 1e-10) continue;
         T.copy(e1).multiplyScalar(dv2).addScaledVector(e2, -dv1).divideScalar(det);
         B.copy(e2).multiplyScalar(du1).addScaledVector(e1, -du2).divideScalar(det);
+        if (beads.length && !from) from = { p: a.clone(), u: uv.getX(i), v: uv.getY(i), T: T.clone(), B: B.clone() };
         const area = e1.clone().cross(e2).length() * 0.5;
         tSum += T.length() * area;
         bSum += B.length() * area;
@@ -124,6 +134,8 @@ export function buildPaintable(parts: Part[]): PaintableGeometry {
         dv,
         cw: Math.max(0.02, du * tl),
         ch: Math.max(0.02, dv * bl),
+        beads,
+        from,
       });
     }
   }
@@ -161,11 +173,31 @@ export function buildPaintable(parts: Part[]): PaintableGeometry {
     uv.needsUpdate = true;
   }
 
+  // a moulding shows whatever is painted on the face straight behind it
+  const beads: THREE.BufferGeometry[] = [];
+  for (const g of groups) {
+    if (!g.from) continue;
+    const { p, u, v, T: du, B: dv } = g.from;
+    const cell = g.cell!;
+    for (const d of g.beads) {
+      const pos = d.attributes.position;
+      const uv = new THREE.Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
+      for (let i = 0; i < pos.count; i++) {
+        a.fromBufferAttribute(pos, i).sub(p);
+        const s = THREE.MathUtils.clamp((u + a.dot(du) / du.lengthSq() - g.umin) / g.du, 0, 1);
+        const t = THREE.MathUtils.clamp((v + a.dot(dv) / dv.lengthSq() - g.vmin) / g.dv, 0, 1);
+        uv.setXY(i, (cell.x + s * cell.w) / width, 1 - (cell.y + (1 - t) * cell.h) / height);
+      }
+      d.setAttribute('uv', uv);
+      beads.push(d);
+    }
+  }
+
   for (const g of prepared) g.clearGroups();
   const merged = prepared.length === 1 ? prepared[0] : mergeGeometries(prepared, false)!;
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
-  return { geometry: merged, width, height, cells: groups.map((g) => g.cell!) };
+  return { geometry: merged, trim: beads.length ? mergeGeometries(beads) : null, width, height, cells: groups.map((g) => g.cell!) };
 }
 
 /** A wall with rectangular openings, built from a Shape so UVs are in metres. */

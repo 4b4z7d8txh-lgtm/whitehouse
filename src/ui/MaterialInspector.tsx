@@ -1,10 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
-import { FINISHES, finishParams, PALETTE, swatchName, TEXTURES, type TextureKind } from '../lib/palette';
-import { ctx2d, getTile, hexToRgb, shade } from '../lib/textures';
-import { useAtelier } from '../store/useAtelierStore';
-import { Tip } from './Tip';
-import { Icon } from './Icons';
+import { FINISHES, PALETTE, swatchName, TEXTURES, type TextureKind } from '../lib/palette';
+import { ctx2d } from '../lib/textures';
+import { STROKE_TOOLS, useAtelier } from '../store/useAtelierStore';
+import { ColourChart, Section, Segmented, Slider } from './Controls';
+import { drawSample, MaterialBall } from './MaterialBall';
+
+export const CHART = PALETTE.flatMap((g) => g.swatches.map((w) => w.hex));
+export const FAMILY = PALETTE[0].swatches.length;
 
 /** Colour, texture and finish controls with a live material preview. */
 export function MaterialInspector() {
@@ -14,179 +17,92 @@ export function MaterialInspector() {
   const tool = useAtelier((s) => s.tool);
   const brushSize = useAtelier((s) => s.brushSize);
   const set = useAtelier((s) => s.set);
-  const textureMatters = tool === 'texture' || tool === 'material';
-  const sizeMatters = tool !== 'bucket' && tool !== 'material';
+  const textured = tool === 'texture' || tool === 'material';
+  const shown = textured ? texture : 'solid';
 
   return (
     <div className="mi">
-      <section className="mi-col mi-palette">
-        <header className="eyebrow">
-          Colour <span className="mi-current">{swatchName(color)}</span>
-        </header>
-        <div className="palette">
-          {PALETTE.map((g) => (
-            <div className="palette-row" key={g.name}>
-              {g.swatches.map((w) => (
-                <Tip key={w.hex} text={w.name}>
-                  <button
-                    className={`swatch ${w.hex === color ? 'on' : ''}`}
-                    style={{ background: w.hex }}
-                    aria-label={w.name}
-                    onClick={() => {
-                      set({ color: w.hex });
-                      audio.tick('ui');
-                    }}
-                  />
-                </Tip>
-              ))}
-            </div>
-          ))}
-        </div>
-        <label className="custom-colour">
-          <span className="swatch custom" style={{ background: color }}>
-            <Icon.pipette size={13} />
-          </span>
-          <span>Custom colour</span>
-          <input type="color" value={color} onChange={(e) => set({ color: e.target.value })} aria-label="Custom colour" />
-        </label>
-      </section>
+      {STROKE_TOOLS.includes(tool) && (
+        <Section title="Size" value={`${Math.round(brushSize * 200)} cm`} className="mi-size">
+          <Slider min={0.03} max={0.6} step={0.01} value={brushSize} onChange={(e) => set({ brushSize: parseFloat(e.target.value) })} aria-label="Brush size" />
+        </Section>
+      )}
 
-      <section className={`mi-col mi-textures ${textureMatters ? '' : 'muted'}`}>
-        <header className="eyebrow">Texture {textureMatters ? '' : <em>· for texture roller & material</em>}</header>
-        <div className="textures">
-          {TEXTURES.map((t) => (
-            <Tip key={t.id} text={t.hint}>
-              <button
-                className={`texture ${t.id === texture ? 'on' : ''}`}
-                onClick={() => {
-                  set({ texture: t.id, ...(tool === 'material' || tool === 'texture' ? {} : { tool: 'texture' }) });
-                  audio.tick('ui');
-                }}
-              >
-                <TextureThumb kind={t.id} color={color} />
-                <span>{t.name}</span>
-              </button>
-            </Tip>
-          ))}
-        </div>
-      </section>
+      <Section title="Colour" className="mi-colour">
+        <ColourChart
+          value={color}
+          colours={CHART}
+          rows={FAMILY}
+          onPick={(hex) => {
+            set({ color: hex });
+            audio.tick('ui');
+          }}
+          onCustom={(hex) => set({ color: hex })}
+        />
+      </Section>
 
-      <section className="mi-col mi-finish">
-        <MaterialPreview color={color} texture={textureMatters ? texture : 'solid'} finish={finish} />
-        <header className="eyebrow">Finish</header>
-        <div className="segmented small">
-          {FINISHES.map((f) => (
-            <button
-              key={f.id}
-              className={f.id === finish ? 'on' : ''}
-              onClick={() => {
-                set({ finish: f.id, ...(tool === 'material' ? {} : { tool: 'material' }) });
-                audio.tick('ui');
-              }}
-            >
-              {f.name}
-            </button>
-          ))}
+      <Section title="Finish" className="mi-finish">
+        <div className="material">
+          <MaterialBall color={color} texture={shown} finish={finish} />
+          <p>
+            <strong>{swatchName(color)}</strong>
+            {TEXTURES.find((t) => t.id === shown)?.name}, {FINISHES.find((f) => f.id === finish)?.name.toLowerCase()}
+          </p>
         </div>
-        <div className={`size ${sizeMatters ? '' : 'muted'}`}>
-          <header className="eyebrow">
-            Size <span className="mi-current">{Math.round(brushSize * 200)} cm</span>
-          </header>
-          <input
-            type="range"
-            min={0.03}
-            max={0.6}
-            step={0.01}
-            value={brushSize}
-            onChange={(e) => set({ brushSize: parseFloat(e.target.value) })}
-            aria-label="Brush size"
-          />
-        </div>
-      </section>
+        <Segmented
+          label="Finish"
+          options={FINISHES}
+          value={finish}
+          onPick={(id) => {
+            set({ finish: id, ...(tool === 'material' ? {} : { tool: 'material' }) });
+            audio.tick('ui');
+          }}
+        />
+      </Section>
+
+      <Section title="Texture" className="mi-texture" note={textured ? undefined : 'Choosing one switches to the Texture tool.'}>
+        <TextureGrid
+          color={color}
+          value={textured ? texture : null}
+          onPick={(id) => {
+            set({ texture: id, ...(textured ? {} : { tool: 'texture' }) });
+            audio.tick('ui');
+          }}
+        />
+      </Section>
     </div>
   );
 }
 
-export function TextureThumb({ kind, color }: { kind: TextureKind; color: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current!;
-    const ctx = ctx2d(c);
-    const id = requestAnimationFrame(() => {
-      const ppm = kind === 'oak' || kind === 'travertine' || kind === 'herringbone' ? 120 : kind === 'zellige' ? 160 : 200;
-      const tile = getTile(kind, color, ppm);
-      ctx.fillStyle = ctx.createPattern(tile, 'repeat')!;
-      ctx.fillRect(0, 0, c.width, c.height);
-    });
-    return () => cancelAnimationFrame(id);
-  }, [kind, color]);
-  return <canvas ref={ref} width={88} height={88} className="texture-thumb" />;
+export function TextureGrid({ color, value, onPick }: { color: string; value: TextureKind | null; onPick: (id: TextureKind) => void }) {
+  return (
+    <div className="thumbs">
+      {TEXTURES.map((t) => (
+        <button key={t.id} className={`thumb ${t.id === value ? 'on' : ''}`} aria-pressed={t.id === value} title={t.hint} onClick={() => onPick(t.id)}>
+          <TextureThumb kind={t.id} color={color} />
+          <span>{t.name}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 
-/** A small rendered sphere showing colour, texture and finish together. */
-export function MaterialPreview({ color, texture, finish }: { color: string; texture: TextureKind; finish: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current!;
-    const ctx = ctx2d(c);
-    const S = c.width;
-    const R = S * 0.38;
-    const cx = S / 2;
-    const cy = S * 0.46;
-    const fp = finishParams(finish as never);
-    const raf = requestAnimationFrame(() => {
-      ctx.clearRect(0, 0, S, S);
-      // contact shadow
-      const sh = ctx.createRadialGradient(cx, cy + R * 1.05, 0, cx, cy + R * 1.05, R * 0.95);
-      sh.addColorStop(0, 'rgba(40,32,24,0.28)');
-      sh.addColorStop(1, 'rgba(40,32,24,0)');
-      ctx.fillStyle = sh;
-      ctx.save();
-      ctx.scale(1, 0.22);
-      ctx.fillRect(0, (cy + R * 1.05) / 0.22 - R, S, R * 2);
-      ctx.restore();
+/** How many metres of each material a thumbnail shows. */
+const SPAN: Partial<Record<TextureKind, number>> = { oak: 1, herringbone: 1, travertine: 1.5, zellige: 0.55, linen: 0.16, sisal: 0.2, metal: 0.4, stripes: 0.45, polka: 0.4, terrazzo: 0.5, checker: 0.8, concrete: 1.6, limewash: 1.6, plaster: 1.2 };
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.clip();
-      // pattern, compressed toward the rim for a spherical read
-      const tile = getTile(texture, color, 260);
-      const pat = ctx.createPattern(tile, 'repeat')!;
-      ctx.fillStyle = pat;
-      ctx.fillRect(0, 0, S, S);
-      const metallic = fp.metalness > 0.5;
-      // diffuse shading
-      const d = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R * 1.05);
-      d.addColorStop(0, 'rgba(255,250,240,0.18)');
-      d.addColorStop(0.55, 'rgba(0,0,0,0)');
-      d.addColorStop(1, metallic ? 'rgba(10,8,6,0.62)' : 'rgba(30,22,14,0.48)');
-      ctx.fillStyle = d;
-      ctx.fillRect(0, 0, S, S);
-      // rim light
-      const rim = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R);
-      rim.addColorStop(0, 'rgba(255,255,255,0)');
-      rim.addColorStop(1, `rgba(255,248,236,${0.1 + (1 - fp.roughness) * 0.15})`);
-      ctx.fillStyle = rim;
-      ctx.fillRect(0, 0, S, S);
-      // specular
-      const gloss = 1 - fp.roughness;
-      const spR = R * (0.12 + fp.roughness * 0.55);
-      const [r, g, b] = metallic ? hexToRgb(shade(color, 0.5)) : [255, 252, 246];
-      const sp = ctx.createRadialGradient(cx - R * 0.38, cy - R * 0.42, 0, cx - R * 0.38, cy - R * 0.42, spR);
-      sp.addColorStop(0, `rgba(${r},${g},${b},${0.25 + gloss * 0.7})`);
-      sp.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      ctx.fillStyle = sp;
-      ctx.fillRect(0, 0, S, S);
-      ctx.restore();
-      // hairline
-      ctx.strokeStyle = 'rgba(43,41,37,0.12)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R - 0.5, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [color, texture, finish]);
-  return <canvas ref={ref} width={168} height={168} className="preview-sphere" aria-label="Material preview" />;
+export function TextureThumb({ kind, color }: { kind: TextureKind; color: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [near, setNear] = useState(false);
+  // tiles are drawn at full detail, so only the ones that have been scrolled to are made
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: '120px' });
+    io.observe(ref.current!);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!near) return;
+    const id = requestAnimationFrame(() => drawSample(ctx2d(ref.current!), color, kind, SPAN[kind] ?? 1));
+    return () => cancelAnimationFrame(id);
+  }, [near, kind, color]);
+  return <canvas ref={ref} width={144} height={144} />;
 }

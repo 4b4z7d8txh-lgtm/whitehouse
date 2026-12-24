@@ -2,28 +2,70 @@
  * The paint engine. Every paintable surface owns an offscreen canvas that is
  * the albedo map of its material. Tools stamp into that canvas at the UV of a
  * raycast hit; the GPU texture is refreshed once per frame when dirty.
+ *
+ * The canvas holds colour at brush scale. Detail finer than that (grain,
+ * weave, trowel marks) is added by the material from photographic maps that
+ * line up with the pattern in the canvas.
  */
 import * as THREE from 'three';
 import type { Cell, PaintableGeometry } from './geometry';
 import { history } from './history';
-import {
-  BUMP_M,
-  type BumpKind,
-  ctx2d,
-  drawRug,
-  fillPattern,
-  getBumpCanvas,
-  makeCanvas,
-  rng,
-} from './textures';
-import { lightFor } from './assets';
+import { ctx2d, drawRug, fillPattern, fillTimber, getTile, hasPhoto, makeCanvas, plainTile, rng, tileSize } from './textures';
+import { photo, reliefStrength } from './assets';
 import { LITE } from './device';
 import { finishParams, type FinishKind, type TextureKind } from './palette';
+import { lightRect, lit, roomIndex, setSurfaceColour } from './roomlight';
 
-export const PPM = LITE ? 56 : 96; // texels per metre (lighter on phones; a whole house of surfaces)
+export const PPM = LITE ? 56 : 112; // texels per metre (lighter on phones; a whole house of surfaces)
 const MAX_PX = 2048;
+/** Density at which drawn patterns are kept for close-up detail. */
+const FINE_PPM = LITE ? 224 : 448;
 
-export type BaseKind = TextureKind | 'rug';
+export type BaseKind = TextureKind | 'rug' | 'timber';
+
+/**
+ * How a surface feels: the relief and fine detail laid over its colour. Saved
+ * with the design, so names must stay readable. Patterns drawn in the chosen
+ * colour carry it along, as in `terrazzo:#ebe6dc`.
+ */
+export type BumpKind = string;
+
+interface Look {
+  /** Relief map, the metres it covers and how strongly it shows. */
+  relief?: [name: string, w: number, h: number, strength: number];
+  /** How much the relief varies the sheen, and darkens hollows. */
+  sheen?: number;
+  hollow?: number;
+  /** Pattern whose fine detail is added back. */
+  detail?: TextureKind;
+}
+
+const LOOKS: Record<string, Look> = {
+  // names used by designs saved before photographic materials
+  plaster: { relief: ['paint-n', 0.6, 0.6, 0.55], sheen: 0.12 },
+  wood: { relief: ['wood-n', 0.5, 1, 0.6], sheen: 0.3, hollow: 0.3 },
+  fabric: { relief: ['linen-n', 0.16, 0.16, 0.8], sheen: 0.1, hollow: 0.4 },
+  none: {},
+  // one for each texture
+  trowel: { relief: ['plaster-n', 1.4, 1.4, 0.7], sheen: 0.35, hollow: 0.1, detail: 'plaster' },
+  limewash: { relief: ['limewash-n', 1.6, 1.6, 0.8], sheen: 0.1, hollow: 0.15, detail: 'limewash' },
+  linen: { relief: ['linen-n', 0.16, 0.16, 0.9], sheen: 0.1, hollow: 0.45, detail: 'linen' },
+  sisal: { relief: ['sisal-n', 0.48, 0.48, 1], hollow: 0.6, detail: 'sisal' },
+  oak: { relief: ['oak-n', 2.28, 4.8, 0.85], sheen: 0.4, hollow: 0.35, detail: 'oak' },
+  herringbone: { relief: ['herringbone-n', 2.24, 2.24, 0.85], sheen: 0.4, hollow: 0.35, detail: 'herringbone' },
+  travertine: { relief: ['travertine-n', 2.4, 2.4, 0.8], sheen: 0.4, hollow: 0.3, detail: 'travertine' },
+  concrete: { relief: ['concrete-n', 1.2, 1.2, 0.6], sheen: 0.4, hollow: 0.15, detail: 'concrete' },
+  zellige: { relief: ['zellige-n', 1.2, 1.2, 1], sheen: 0.3, hollow: 0.35, detail: 'zellige' },
+  metal: { relief: ['metal-n', 0.3, 0.3, 0.6], sheen: 0.3, detail: 'metal' },
+  checker: { relief: ['checker-n', 1.6, 1.6, 0.8], sheen: 0.3, hollow: 0.3, detail: 'checker' },
+  terrazzo: { detail: 'terrazzo' },
+  stripes: { relief: ['paint-n', 0.6, 0.6, 0.3], detail: 'stripes' },
+  polka: { relief: ['paint-n', 0.6, 0.6, 0.3], detail: 'polka' },
+};
+/** Patterns whose detail depends on the colour they were laid in. */
+const COLOURED = new Set<TextureKind>(['terrazzo', 'checker', 'stripes', 'polka']);
+/** What older designs called each look. */
+const OLD_NAME: Record<string, string> = { oak: 'wood', herringbone: 'wood', linen: 'fabric', sisal: 'fabric', trowel: 'plaster', limewash: 'plaster', concrete: 'plaster', travertine: 'plaster' };
 
 export interface SurfaceSpec {
   id: string;
@@ -32,9 +74,6 @@ export interface SurfaceSpec {
   color: string;
   bump: BumpKind;
   finish: FinishKind;
-  bumpScale?: number;
-  clearcoat?: number;
-  envIntensity?: number;
 }
 
 export interface Surface {
@@ -47,78 +86,145 @@ export interface Surface {
   cells: Cell[];
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
-  base: HTMLCanvasElement;
+  /** The original look, drawn when the eraser first needs it. */
+  base: HTMLCanvasElement | null;
   before: HTMLCanvasElement | null;
   texture: THREE.CanvasTexture;
-  bumpTex: THREE.CanvasTexture | null;
-  material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  material: THREE.MeshStandardMaterial;
+  look: LookUniforms;
   mesh: THREE.Mesh | null;
   finish: FinishKind;
   bump: BumpKind;
   gpuDirty: boolean;
   saveDirty: boolean;
+  /** Its average colour changed, and with it the light it throws into the room. */
+  colourDirty: boolean;
+}
+
+interface LookUniforms {
+  [k: string]: THREE.IUniform;
+  atHi: { value: THREE.Texture };
+  atLo: { value: THREE.Texture };
+  atDet: { value: THREE.Vector4 };
+  atFeel: { value: THREE.Vector2 };
 }
 
 export const surfaces = new Map<string, Surface>();
 
-const bumpBases = new Map<BumpKind, THREE.CanvasTexture>();
+const flatMap = (v: number, srgb: boolean) => {
+  const t = new THREE.DataTexture(new Uint8Array([v, v, v, 255]), 1, 1);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+};
+const NO_RELIEF = flatMap(128, false);
+const NO_DETAIL = flatMap(188, true);
 
-function bumpTexture(kind: BumpKind, w: number, h: number): THREE.CanvasTexture | null {
-  if (kind === 'none') return null;
-  let base = bumpBases.get(kind);
-  if (!base) {
-    base = new THREE.CanvasTexture(getBumpCanvas(kind));
-    base.wrapS = base.wrapT = THREE.RepeatWrapping;
-    base.anisotropy = 4;
-    bumpBases.set(kind, base);
+/** Lay a tile of w × h metres over a surface, lined up with the top left of its canvas. */
+const over = (s: { width: number; height: number }, w: number, h: number) => new THREE.Vector4(s.width / w, s.height / h, 0, -s.height / h);
+
+const reliefs = new Map<string, THREE.Texture>();
+function reliefFor(s: { id: string; width: number; height: number }, look: Look): THREE.Texture {
+  const src = look.relief && photo(look.relief[0]);
+  if (!look.relief || !src) return NO_RELIEF;
+  const key = `${s.id}:${look.relief[0]}`;
+  let t = reliefs.get(key);
+  if (!t) {
+    t = src.clone(); // shares the image and its GPU upload
+    const o = over(s, look.relief[1], look.relief[2]);
+    t.repeat.set(o.x, o.y);
+    t.offset.set(0, o.w);
+    reliefs.set(key, t);
   }
-  const t = base.clone(); // shares the image source and its GPU upload
-  t.repeat.set(w / BUMP_M[kind], h / BUMP_M[kind]);
   return t;
 }
 
-function paintBase(s: { canvas: HTMLCanvasElement; ppm: number }, spec: SurfaceSpec) {
-  const ctx = ctx2d(s.canvas);
-  const { width: W, height: H } = s.canvas;
+const details = new Map<string, THREE.Texture>();
+function detailMap(key: string, draw: () => HTMLCanvasElement) {
+  let t = details.get(key);
+  if (!t) {
+    t = new THREE.CanvasTexture(draw());
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (details.size > 40) {
+      const [k, old] = details.entries().next().value!;
+      old.dispose();
+      details.delete(k);
+    }
+    details.set(key, t);
+  }
+  return t;
+}
+
+function applyLook(s: { id: string; width: number; height: number; ppm: number; material: THREE.MeshStandardMaterial; look: LookUniforms }, bump: BumpKind) {
+  const [name, colour] = bump.replace('!', '').split(':');
+  const look = LOOKS[name] ?? {};
+  s.material.normalMap = reliefFor(s, look);
+  s.material.normalScale.setScalar(look.relief ? reliefStrength(look.relief[0].slice(0, -2), look.relief[3]) : 0);
+  s.look.atFeel.value.set(look.sheen ?? 0, look.hollow ?? 0);
+  const kind = bump.endsWith('!') ? undefined : look.detail;
+  let hi: THREE.Texture | null = null;
+  let lo: THREE.Texture | null = null;
+  const ppm = Math.round(s.ppm);
+  if (kind && COLOURED.has(kind) && colour) {
+    hi = detailMap(`${bump}@${FINE_PPM}`, () => getTile(kind, colour, FINE_PPM));
+    lo = detailMap(`${bump}@${ppm}`, () => getTile(kind, colour, ppm));
+  } else if (kind && !COLOURED.has(kind) && hasPhoto(kind)) {
+    hi = photo(kind);
+    lo = detailMap(`${kind}@${ppm}`, () => plainTile(kind, ppm));
+  }
+  s.look.atHi.value = hi && lo ? hi : NO_DETAIL;
+  s.look.atLo.value = hi && lo ? lo : NO_DETAIL;
+  if (kind) s.look.atDet.value.copy(over(s, ...tileSize(kind)));
+}
+
+/** The base every painted surface shares: its canvas, relief, fine detail and the light of its room. */
+function surfaceMaterial(id: string, map: THREE.Texture, look: LookUniforms) {
+  const rect = lightRect(id);
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: NO_RELIEF, shadowSide: THREE.DoubleSide });
+  return lit(m, {
+    key: rect ? 'surface' : 'trim',
+    defines: { USE_PACKED_NORMALMAP: '', ...(rect ? { AT_SURFACE: '' } : {}) },
+    uniforms: { ...look, atRect: { value: rect ?? new THREE.Vector4() }, atRoomId: { value: roomIndex(id.slice(0, id.lastIndexOf('-'))) } },
+    edit: (sh) => {
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D atHi, atLo;\nuniform vec4 atDet;\nuniform vec2 atFeel;')
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec2 fineUv = vMapUv * atDet.xy + atDet.zw;
+          diffuseColor.rgb *= clamp(texture2D(atHi, fineUv).rgb / max(texture2D(atLo, fineUv).rgb, vec3(0.004)), 0.3, 3.0);
+          float raised = texture2D(normalMap, vNormalMapUv).b - 0.5;
+          diffuseColor.rgb *= 1.0 + raised * atFeel.y * 2.0;`,
+        )
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - raised * atFeel.x, 0.05, 1.0);');
+    },
+  });
+}
+
+function paintBase(ctx: CanvasRenderingContext2D, ppm: number, spec: SurfaceSpec) {
+  const { width: W, height: H } = ctx.canvas;
   if (spec.kind === 'rug') {
     ctx.fillStyle = spec.color;
     ctx.fillRect(0, 0, W, H);
-    drawRug(ctx, 0, 0, W, H, s.ppm, spec.color);
-  } else {
-    fillPattern(ctx, spec.kind, spec.color, s.ppm, 0, 0, W, H);
-  }
+    drawRug(ctx, 0, 0, W, H, ppm, spec.color);
+  } else if (spec.kind === 'timber') fillTimber(ctx, spec.color, ppm, W, H);
+  else fillPattern(ctx, spec.kind, spec.color, ppm, 0, 0, W, H);
 }
 
 export function createSurface(spec: SurfaceSpec, pg: PaintableGeometry): Surface {
   const existing = surfaces.get(spec.id);
   if (existing) return existing;
-  // boards need finer detail than plain walls
-  const fine = spec.kind === 'oak' || spec.kind === 'herringbone' ? 1.6 : 1;
-  const ppm = Math.min(PPM * fine, MAX_PX / Math.max(pg.width, pg.height));
+  const ppm = Math.min(PPM, MAX_PX / Math.max(pg.width, pg.height));
   const canvas = makeCanvas(pg.width * ppm, pg.height * ppm);
-  const base = makeCanvas(canvas.width, canvas.height);
-  paintBase({ canvas: base, ppm }, spec);
   const ctx = ctx2d(canvas);
-  ctx.drawImage(base, 0, 0);
+  paintBase(ctx, ppm, spec);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.generateMipmaps = true;
-  const fp = finishParams(spec.finish);
-  const bumpTex = bumpTexture(spec.bump, pg.width, pg.height);
-  const params: THREE.MeshPhysicalMaterialParameters = {
-    map: texture,
-    roughness: fp.roughness,
-    metalness: fp.metalness,
-    bumpMap: bumpTex,
-    bumpScale: spec.bumpScale ?? 1,
-    envMapIntensity: spec.envIntensity ?? 1,
-    aoMap: lightFor(spec.id),
-  };
-  const material = spec.clearcoat
-    ? new THREE.MeshPhysicalMaterial({ ...params, clearcoat: spec.clearcoat, clearcoatRoughness: 0.35 })
-    : new THREE.MeshStandardMaterial(params);
-  material.shadowSide = THREE.DoubleSide;
+  const look: LookUniforms = { atHi: { value: NO_DETAIL }, atLo: { value: NO_DETAIL }, atDet: { value: new THREE.Vector4() }, atFeel: { value: new THREE.Vector2() } };
   const s: Surface = {
     spec,
     id: spec.id,
@@ -129,18 +235,21 @@ export function createSurface(spec: SurfaceSpec, pg: PaintableGeometry): Surface
     cells: pg.cells,
     canvas,
     ctx,
-    base,
+    base: null,
     before: null,
     texture,
-    bumpTex,
-    material,
+    material: surfaceMaterial(spec.id, texture, look),
+    look,
     mesh: null,
     finish: spec.finish,
-    bump: spec.bump,
+    bump: '',
     gpuDirty: false,
     saveDirty: false,
+    colourDirty: true,
   };
   surfaces.set(spec.id, s);
+  setFinish(s, spec.finish, spec.bump);
+  s.saveDirty = false;
   return s;
 }
 
@@ -151,12 +260,47 @@ export function setFinish(s: Surface, finish: FinishKind, bump: BumpKind) {
   s.material.metalness = fp.metalness;
   if (bump !== s.bump) {
     s.bump = bump;
-    s.bumpTex?.dispose();
-    s.bumpTex = bumpTexture(bump, s.width, s.height);
-    s.material.bumpMap = s.bumpTex;
-    s.material.needsUpdate = true;
+    applyLook(s, bump);
   }
   s.saveDirty = true;
+}
+
+/** A finish read from a saved design. Older ones name only a broad feel: untouched surfaces get their full detail back. */
+export function restoreFinish(s: Surface, finish: FinishKind, bump: BumpKind, painted: boolean) {
+  const mine = s.spec.bump.split(':')[0];
+  setFinish(s, finish, !painted && OLD_NAME[mine] === bump ? s.spec.bump : bump);
+}
+
+const tiny = makeCanvas(64, 1);
+const tinyCtx = tiny.getContext('2d', { willReadFrequently: true })!;
+
+/** Average colour of a surface's faces, for the light it bounces into its room. */
+function measure(s: Surface) {
+  s.colourDirty = false;
+  const cells = s.cells.slice(0, 64);
+  tinyCtx.imageSmoothingQuality = 'high';
+  cells.forEach((c, i) => tinyCtx.drawImage(s.canvas, c.x * s.ppm, c.y * s.ppm, c.w * s.ppm, c.h * s.ppm, i, 0, 1, 1));
+  const d = tinyCtx.getImageData(0, 0, cells.length, 1).data;
+  const sum = new THREE.Color(0, 0, 0);
+  const one = new THREE.Color();
+  let area = 0;
+  cells.forEach((c, i) => {
+    const a = c.w * c.h;
+    one.setRGB(d[i * 4] / 255, d[i * 4 + 1] / 255, d[i * 4 + 2] / 255, THREE.SRGBColorSpace);
+    sum.r += one.r * a;
+    sum.g += one.g * a;
+    sum.b += one.b * a;
+    area += a;
+  });
+  setSurfaceColour(s.id, sum.multiplyScalar(1 / area));
+}
+
+function baseOf(s: Surface) {
+  if (!s.base) {
+    s.base = makeCanvas(s.canvas.width, s.canvas.height);
+    paintBase(ctx2d(s.base), s.ppm, s.spec);
+  }
+  return s.base;
 }
 
 // ---------------------------------------------------------------- hit helpers
@@ -270,6 +414,7 @@ export function endStroke(extra?: { undo: () => void; redo: () => void }) {
     s.ctx.drawImage(c, x, y);
     s.gpuDirty = true;
     s.saveDirty = true;
+    s.colourDirty = true;
   };
   history.push({
     label,
@@ -283,6 +428,7 @@ export function endStroke(extra?: { undo: () => void; redo: () => void }) {
     },
   });
   s.saveDirty = true;
+  s.colourDirty = true;
 }
 
 /** Stamp the tool once at canvas pixel (px,py). */
@@ -308,7 +454,7 @@ export function stamp(s: Surface, px: number, py: number, o: StampOptions) {
   sctx.save();
   sctx.globalCompositeOperation = 'copy';
   if (o.tool === 'eraser') {
-    sctx.drawImage(s.base, x0, y0, W, H, 0, 0, W, H);
+    sctx.drawImage(baseOf(s), x0, y0, W, H, 0, 0, W, H);
   } else {
     sctx.translate(-x0, -y0);
     fillPattern(sctx, o.tool === 'texture' ? o.texture : 'solid', o.color, s.ppm, x0, y0, W, H);
@@ -425,12 +571,14 @@ export function fillSurface(
   grow(0, 0, s.canvas.width, s.canvas.height);
   s.gpuDirty = true;
   let extra: { undo: () => void; redo: () => void } | undefined;
-  if (finish) {
+  finish ??= { finish: s.finish, bump: kind === 'solid' ? paintedOver(s.bump) : s.bump };
+  if (finish.finish !== s.finish || finish.bump !== s.bump) {
     const prev = { finish: s.finish, bump: s.bump };
-    setFinish(s, finish.finish, finish.bump);
+    const next = finish;
+    setFinish(s, next.finish, next.bump);
     extra = {
       undo: () => setFinish(s, prev.finish, prev.bump),
-      redo: () => setFinish(s, finish.finish, finish.bump),
+      redo: () => setFinish(s, next.finish, next.bump),
     };
   }
   endStroke(extra);
@@ -438,13 +586,11 @@ export function fillSurface(
 
 /** Erase everything back to the original material, without history. */
 export function resetSurface(s: Surface) {
-  s.ctx.save();
-  s.ctx.globalCompositeOperation = 'copy';
-  s.ctx.drawImage(s.base, 0, 0);
-  s.ctx.restore();
+  paintBase(s.ctx, s.ppm, s.spec);
   setFinish(s, s.spec.finish, s.spec.bump);
   s.gpuDirty = true;
   s.saveDirty = true;
+  s.colourDirty = true;
 }
 
 export function loadSurfaceImage(s: Surface, img: CanvasImageSource) {
@@ -453,33 +599,35 @@ export function loadSurfaceImage(s: Surface, img: CanvasImageSource) {
   s.ctx.drawImage(img, 0, 0, s.canvas.width, s.canvas.height);
   s.ctx.restore();
   s.gpuDirty = true;
+  s.colourDirty = true;
 }
 
 export function flushGpu() {
+  // a few milliseconds a frame are enough to keep the bounced light up to date
+  const until = performance.now() + 4;
   for (const s of surfaces.values()) {
     if (s.gpuDirty) {
       s.texture.needsUpdate = true;
       s.gpuDirty = false;
     }
+    if (s.colourDirty && stroke?.surface !== s && performance.now() < until) measure(s);
   }
 }
 
-export function bumpForTexture(kind: TextureKind): BumpKind {
-  switch (kind) {
-    case 'oak':
-    case 'herringbone':
-      return 'wood';
-    case 'linen':
-    case 'sisal':
-      return 'fabric';
-    case 'concrete':
-      return 'plaster';
-    case 'solid':
-    case 'limewash':
-    case 'plaster':
-    case 'travertine':
-      return 'plaster';
-    default:
-      return 'none';
-  }
+/** The same feel once painted over: the relief stays, the pattern no longer shows. */
+const paintedOver = (bump: BumpKind) => (LOOKS[bump.replace('!', '').split(':')[0]]?.detail ? `${bump.replace('!', '')}!` : bump);
+
+/** The feel that belongs to a texture laid in a given colour. */
+export function bumpForTexture(kind: TextureKind, color: string): BumpKind {
+  if (kind === 'solid') return 'plaster';
+  if (kind === 'plaster') return 'trowel';
+  return COLOURED.has(kind) ? `${kind}:${color}` : kind;
+}
+
+/** The relief map behind a texture and how it is laid, for the material preview. */
+export function reliefOf(kind: TextureKind, color: string) {
+  const look = LOOKS[bumpForTexture(kind, color).split(':')[0]];
+  if (!look?.relief) return null;
+  const [map, w, h, depth] = look.relief;
+  return { map, w, h, depth: reliefStrength(map.slice(0, -2), depth), hollow: look.hollow ?? 0 };
 }

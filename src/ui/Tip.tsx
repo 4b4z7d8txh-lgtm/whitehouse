@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** Quiet hover tooltip. */
+/** A label that appears when the pointer rests on a button. */
 export function Tip({
   text,
   children,
@@ -9,7 +9,7 @@ export function Tip({
 }: {
   text: string;
   children: ReactNode;
-  side?: 'top' | 'bottom' | 'left';
+  side?: 'top' | 'bottom';
   className?: string;
 }) {
   return (

@@ -1,0 +1,8 @@
+# everything the scripts make; only the scripts themselves are kept
+*
+!*/
+!.gitignore
+!README.md
+!*.py
+!*.mjs
+!pipe/tints.txt

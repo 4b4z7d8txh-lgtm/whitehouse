@@ -3,15 +3,22 @@ import { audio } from '../lib/audio';
 import { deleteSnapshot, listSnapshots, SNAPSHOT_SLOTS, type Snapshot } from '../lib/storage';
 import { openSnapshot, resetRoom, storeSnapshot, type ResetKind } from '../systems/persistence';
 import { useAtelier } from '../store/useAtelierStore';
+import cover from '../assets/cover.webp?url';
+import coverTall from '../assets/cover-tall.webp?url';
+import { useLoaded } from '../lib/assets';
+import { OBJECT_ORDER } from '../scene/Catalogue';
+import { ROOMS } from '../scene/plan';
 import { captureThumb } from './actions';
-import { Icon } from './Icons';
+import { Icon, Mark } from './Icons';
 
 export function TitleScreen({ restored }: { restored: boolean }) {
   const phase = useAtelier((s) => s.phase);
   const ready = useAtelier((s) => s.ready);
   const set = useAtelier((s) => s.set);
+  const loaded = useLoaded();
   const [leaving, setLeaving] = useState(false);
   if (phase !== 'title' && !leaving) return null;
+  const open = ready && restored;
   const enter = () => {
     audio.init();
     audio.tick('select');
@@ -21,14 +28,25 @@ export function TitleScreen({ restored }: { restored: boolean }) {
   };
   return (
     <div className={`title ${phase !== 'title' ? 'out' : ''}`}>
-      <div className="title-inner">
-        <h1>Atelier</h1>
-        <p className="title-sub">Step inside your house.</p>
-        <button className="enter-btn" onClick={enter} disabled={!ready || !restored}>
-          {ready && restored ? 'Enter the House' : 'Preparing the house…'}
+      <picture>
+        <source media="(orientation: portrait)" srcSet={coverTall} />
+        <img src={cover} alt="The furnished living room of the house in evening light" draggable={false} />
+      </picture>
+      <div className="title-text">
+        <span className="brand">
+          <Mark size={28} />
+          <b>Atelier</b>
+        </span>
+        <h1>3D interior design studio</h1>
+        <p>
+          Walk through a furnished two-storey house. Repaint any wall, change any floor and choose from {OBJECT_ORDER.length} pieces of furniture in {ROOMS.length} rooms.
+        </p>
+        <button className="primary-btn enter" onClick={enter} disabled={!open}>
+          {open ? 'Enter the house' : `Preparing the house… ${Math.round((ready ? 1 : loaded * 0.95) * 100)}%`}
+          {!open && <i style={{ transform: `scaleX(${ready ? 1 : loaded * 0.95})` }} />}
         </button>
       </div>
-      <p className="title-foot">Paint, furnish and walk through a whole house · Everything stays on this device</p>
+      <p className="title-foot">Works offline. Your designs stay on this device.</p>
     </div>
   );
 }
@@ -49,7 +67,7 @@ export function Hud() {
   const surfaceOpen = useAtelier((s) => !!s.selectedSurface && s.tool === 'surface');
   if (phase !== 'studio') return null;
   const aiming = locked || lockUnavailable;
-  const showResume = !aiming && !dockOpen && !modal && onboarding >= 3 && !selected;
+  const showResume = !aiming && !dockOpen && !modal && onboarding >= 3 && !selected && !surfaceOpen;
   return (
     <>
       {aiming && !lockUnavailable && mode !== 'walk' && (
@@ -57,15 +75,21 @@ export function Hud() {
           <i />
         </div>
       )}
-      <div className={`hover-label ${label && aiming && !surfaceOpen && !dockOpen && !(touch && selected && !carrying) ? 'on' : ''}`}>{label ?? ''}</div>
-      {carrying && aiming && <div className="carry-hint">{touch ? 'Tap where it should go' : 'Click to set down · R to turn · Esc to cancel'}</div>}
-      {showResume && (
-        <div className="resume">
-          <span>Click the room to look around</span>
+      <div className={`hover-label on-scene ${label && aiming && !surfaceOpen && !dockOpen && !(touch && selected && !carrying) ? 'on' : ''}`}>{label ?? ''}</div>
+      {carrying && aiming && (
+        <div className="carry-hint on-scene">
+          {touch ? (
+            'Tap where it should go'
+          ) : (
+            <>
+              Click to set it down <kbd>R</kbd> turn <kbd>Esc</kbd> cancel
+            </>
+          )}
         </div>
       )}
+      {showResume && <div className="resume on-scene">Click the room to look around</div>}
       {!hintSeen && onboarding >= 3 && aiming && !touch && (
-        <div className="control-hint">
+        <div className="control-hint on-scene">
           <span>
             <kbd>W</kbd>
             <kbd>A</kbd>
@@ -74,13 +98,16 @@ export function Hud() {
           </span>
           <span>{lockUnavailable ? 'Right-drag to look' : 'Mouse to look'}</span>
           <span>
-            <kbd>Space</kbd> walk / paint · <kbd>E</kbd> furnish
+            <kbd>Space</kbd> paint
+          </span>
+          <span>
+            <kbd>E</kbd> furnish
           </span>
           <span>
             <kbd>Tab</kbd> tools
           </span>
           <span>
-            <kbd>Esc</kbd> free cursor
+            <kbd>Esc</kbd> menus
           </span>
         </div>
       )}
@@ -89,6 +116,7 @@ export function Hud() {
 }
 
 export function Toast() {
+  const modal = useAtelier((s) => s.modal);
   const toast = useAtelier((s) => s.toast);
   const [shown, setShown] = useState<{ id: number; text: string } | null>(null);
   const [visible, setVisible] = useState(false);
@@ -99,7 +127,11 @@ export function Toast() {
     const t = setTimeout(() => setVisible(false), 2200);
     return () => clearTimeout(t);
   }, [toast]);
-  return <div className={`toast glass ${visible ? 'on' : ''}`}>{shown?.text}</div>;
+  return (
+    <div className={`toast on-scene ${visible ? 'on' : ''} ${modal ? 'over-modal' : ''}`} role="status">
+      {shown?.text}
+    </div>
+  );
 }
 
 export function FocusHint() {
@@ -112,7 +144,11 @@ export function FocusHint() {
     return () => clearTimeout(t);
   }, [focus]);
   if (!focus) return null;
-  return <div className={`focus-hint ${on ? 'on' : ''}`}>Focus · press F to return</div>;
+  return (
+    <div className={`focus-hint on-scene ${on ? 'on' : ''}`}>
+      Press <kbd>F</kbd> to bring the controls back
+    </div>
+  );
 }
 
 export function Gallery() {
@@ -144,7 +180,7 @@ export function Gallery() {
     await refresh();
     setBusy(null);
     audio.tick('select');
-    notify('Saved to the gallery');
+    notify('Version saved');
   };
   const open = async (i: number) => {
     setBusy(i);
@@ -161,23 +197,20 @@ export function Gallery() {
   };
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && set({ modal: null })}>
-      <div className="modal glass gallery" role="dialog" aria-label="Saved rooms">
-        <header>
-          <div>
-            <p className="eyebrow">Gallery</p>
-            <h2>Saved versions</h2>
-          </div>
+      <div className="modal gallery" role="dialog" aria-modal aria-label="Saved versions">
+        <header className="panel-head">
+          <h2>Saved versions</h2>
           <button className="icon-btn" onClick={() => set({ modal: null })} aria-label="Close">
             <Icon.close />
           </button>
         </header>
-        <p className="modal-note">Keep up to six versions of your house. Each one remembers every brushstroke, every piece of furniture and the light.</p>
+        <p className="note">Keep up to six versions of your house. Each one remembers every brushstroke, every piece of furniture and the light.</p>
         <div className="slots">
           {snaps.map((s, i) => (
             <div className={`slot ${s ? 'filled' : ''} ${busy === i ? 'busy' : ''}`} key={i}>
               {s ? (
                 <>
-                  <div className="slot-thumb" style={{ backgroundImage: thumbs[i] ? `url(${thumbs[i]})` : undefined }} />
+                  <div className="slot-thumb">{thumbs[i] && <img src={thumbs[i]!} alt="" />}</div>
                   <div className="slot-meta">
                     <strong>{s.name}</strong>
                     <span>{new Date(s.date).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
@@ -189,16 +222,15 @@ export function Gallery() {
                     <button className="ghost-btn" onClick={() => void save(i)}>
                       Replace
                     </button>
-                    <button className="icon-btn" onClick={() => void remove(i)} aria-label="Delete snapshot">
+                    <button className="icon-btn danger" onClick={() => void remove(i)} aria-label={`Delete ${s.name}`}>
                       <Icon.trash size={16} />
                     </button>
                   </div>
                 </>
               ) : (
                 <button className="slot-empty" onClick={() => void save(i)}>
-                  <Icon.plus size={18} />
-                  <span>Save this version</span>
-                  <em>Slot {i + 1}</em>
+                  <Icon.plus size={20} />
+                  Save this version
                 </button>
               )}
             </div>
@@ -243,8 +275,10 @@ export function ResetDialog() {
   const choice = RESETS.find((r) => r.id === kind)!;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && set({ modal: null })}>
-      <div className="modal glass confirm reset" role="alertdialog" aria-label="Reset the house">
-        <h2>Reset the house</h2>
+      <div className="modal reset" role="alertdialog" aria-modal aria-label="Reset the house">
+        <header className="panel-head">
+          <h2>Reset the house</h2>
+        </header>
         <div className="reset-options" role="radiogroup" aria-label="What to reset">
           {RESETS.map((r) => (
             <button
@@ -265,8 +299,8 @@ export function ResetDialog() {
             </button>
           ))}
         </div>
-        <p className="reset-note">This can't be undone. Versions saved in your gallery are kept.</p>
-        <div className="onb-actions">
+        <p className="note">This can't be undone. Your saved versions are kept.</p>
+        <div className="modal-actions">
           <button className="text-btn" disabled={busy} onClick={() => set({ modal: null })}>
             Cancel
           </button>
@@ -284,7 +318,7 @@ export function ResetDialog() {
               }
             }}
           >
-            {busy ? 'Resetting…' : 'Reset'}
+            {busy ? 'Resetting…' : 'Reset the house'}
           </button>
         </div>
       </div>

@@ -2,20 +2,17 @@
  * Everything that can be placed in the house: furniture, fittings and decor.
  * Origin on the floor at the middle of the footprint with the front facing +z.
  * Wall pieces start at the wall and stand out along +z; ceiling pieces hang
- * down. Upholstery, beds, curtains, plants and bathroom ware are modelled
- * pieces loaded from lib/assets; everything else is built from shapes here.
+ * down. What you see is a realistic model (scene/Pieces.tsx); the simple
+ * shapes here are what you aim at, and stand in while a model is on its way.
  */
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { assets, type ModelPart } from '../lib/assets';
-import { LITE } from '../lib/device';
 import { roundedBox } from '../lib/geometry';
 import { ctx2d, drawRug, fillPattern, makeArtwork, makeCanvas, rng, shade } from '../lib/textures';
 import type { ObjectKind } from '../store/useAtelierStore';
-import { lampShades } from './Lighting';
+import { black, brass, ceramic, chrome, darkGlass, fabric, glass, glow, lampshade, mat, mirrorMat, paint, paper, PENDANT, porcelain, soil, steel, stone, travertine, wood } from './materials';
+import { Contact, geo, RealPiece, Silvering, useReal } from './Pieces';
 
 type V3 = [number, number, number];
 
@@ -46,6 +43,8 @@ export interface CatalogueItem {
   /** Can be walked over (rugs, cushions). */
   walkable?: boolean;
   bulb?: V3;
+  /** How each style of lamp spreads its light (0 globe, 1 open shade, 2 dome) and how strong it is. */
+  glow?: { spread: number; power: number }[];
   /** Default colour; items with one can be recoloured. */
   tint?: string;
 }
@@ -61,7 +60,7 @@ export const CATALOGUE: Record<ObjectKind, CatalogueItem> = {
   footstool: { name: 'Footstool', hint: 'An upholstered pouffe', category: 'Living', mount: 'floor', sizes: one(0.55, 0.42, 0.55), variants: ['Round', 'Square'], tint: '#c9b79c' },
   tvUnit: { name: 'TV Unit', hint: 'A low media cabinet', category: 'Living', mount: 'floor', sizes: one(1.6, 0.5, 0.42), variants: ['Oak', 'Painted'], against: true, tint: '#9c7752' },
   tv: { name: 'Television', hint: 'A flat-screen TV on a stand', category: 'Living', mount: 'floor', sizes: [[1.23, 0.78, 0.24], [1.45, 0.9, 0.26]], variants: ['55 inch', '65 inch'] },
-  fireplace: { name: 'Fireplace', hint: 'A fire surround with a glowing hearth', category: 'Living', mount: 'floor', sizes: one(1.4, 1.15, 0.34), variants: ['Painted', 'Stone'], against: true, tint: '#efebe3' },
+  fireplace: { name: 'Fireplace', hint: 'A fire surround with a glowing hearth', category: 'Living', mount: 'floor', sizes: one(1.4, 1.15, 0.34), variants: ['Painted', 'Stone'], against: true, bulb: [0, 0.32, 0.22], glow: [{ spread: 0, power: 0.7 }, { spread: 0, power: 0.7 }], tint: '#efebe3' },
   sideTable: { name: 'Side Table', hint: 'Travertine top on an oak base', category: 'Living', mount: 'floor', sizes: one(0.5, 0.52, 0.5), variants: ['Travertine'] },
   // dining
   diningTable: { name: 'Dining Table', hint: 'Seats four to eight', category: 'Dining', mount: 'floor', sizes: [[1.8, 0.75, 0.9], [1.15, 0.75, 1.15], [2.4, 0.75, 1.0]], variants: ['6-seat', 'Round', '8-seat'], tint: '#b08a62' },
@@ -102,9 +101,9 @@ export const CATALOGUE: Record<ObjectKind, CatalogueItem> = {
   coatStand: { name: 'Coat Stand', hint: 'A tall stand with hooks', category: 'Storage', mount: 'floor', sizes: one(0.5, 1.8, 0.5), variants: ['Oak'] },
   shelf: { name: 'Wall Shelf', hint: 'Oak shelf with a few books', category: 'Storage', mount: 'wall', sizes: one(0.92, 0.3, 0.22), variants: ['Oak', 'Black'] },
   // lighting
-  pendant: { name: 'Pendant Light', hint: 'A ceiling light', category: 'Lighting', mount: 'ceiling', sizes: one(0.45, 0.75, 0.45), variants: ['Globe', 'Drum', 'Dome'], bulb: [0, -0.62, 0], tint: '#efe7da' },
-  tableLamp: { name: 'Table Lamp', hint: 'Ceramic lamp with a linen shade', category: 'Lighting', mount: 'floor', sizes: one(0.38, 0.62, 0.38), variants: ['Stone', 'Charcoal'], bulb: [0, 0.5, 0] },
-  floorLamp: { name: 'Floor Lamp', hint: 'Tripod lamp in oak and linen', category: 'Lighting', mount: 'floor', sizes: one(0.52, 1.6, 0.52), variants: ['Tripod'], bulb: [0, 1.42, 0] },
+  pendant: { name: 'Pendant Light', hint: 'A ceiling light', category: 'Lighting', mount: 'ceiling', sizes: one(0.45, 0.75, 0.45), variants: ['Globe', 'Drum', 'Dome'], bulb: [0, -0.62, 0], glow: [{ spread: 0, power: 2.6 }, { spread: 1, power: 3 }, { spread: 2, power: 2.8 }], tint: PENDANT },
+  tableLamp: { name: 'Table Lamp', hint: 'Ceramic lamp with a linen shade', category: 'Lighting', mount: 'floor', sizes: one(0.38, 0.62, 0.38), variants: ['Stone', 'Charcoal'], bulb: [0, 0.5, 0], glow: [{ spread: 1, power: 0.9 }] },
+  floorLamp: { name: 'Floor Lamp', hint: 'Tripod lamp in oak and linen', category: 'Lighting', mount: 'floor', sizes: one(0.52, 1.6, 0.52), variants: ['Tripod'], bulb: [0, 1.42, 0], glow: [{ spread: 1, power: 1.5 }] },
   // decor
   artwork: { name: 'Framed Art', hint: 'An abstract print in a frame', category: 'Decor', mount: 'wall', sizes: one(0.62, 0.8, 0.04), variants: ['1', '2', '3', '4', '5', '6'] },
   mirror: { name: 'Mirror', hint: 'A round or tall mirror', category: 'Decor', mount: 'wall', sizes: one(0.8, 0.8, 0.03), variants: ['Round brass', 'Tall oak'] },
@@ -133,16 +132,6 @@ export const FURNITURE_COLOURS = [
 
 // ---------------------------------------------------------------- materials
 
-const cache = new Map<string, THREE.Material>();
-function mat<T extends THREE.Material>(key: string, make: () => T): T {
-  let m = cache.get(key) as T | undefined;
-  if (!m) {
-    m = make();
-    cache.set(key, m);
-  }
-  return m;
-}
-
 /** `repeat` is how many times the image tiles per unit of UV. */
 function canvasTex(c: HTMLCanvasElement, repeat = 0) {
   const t = new THREE.CanvasTexture(c);
@@ -155,49 +144,7 @@ function canvasTex(c: HTMLCanvasElement, repeat = 0) {
   return t;
 }
 
-/** A neutral photographic texture at its real size (metres per tile). */
-function real(src: THREE.Texture, w: number, h: number) {
-  const t = src.clone();
-  t.repeat.set(1 / w, 1 / h);
-  return t;
-}
-/** Tint for a neutral texture, making up for the texture's own average darkness. */
-const over = (color: string, average: number) => new THREE.Color(color).multiplyScalar(1 / average);
-
-// `ao`: the geometry carries soft contact shading in its vertex colours
-const wood = (color: string, ao = false) =>
-  mat(`wood${color}${ao}`, () => {
-    if (assets.wood) {
-      const map = real(assets.wood, 1, 2);
-      return new THREE.MeshStandardMaterial({ map, color: over(color, 0.64), bumpMap: map, bumpScale: 0.5, roughness: 0.5, vertexColors: ao });
-    }
-    const c = makeCanvas(256, 256);
-    fillPattern(ctx2d(c), 'oak', color, 256, 0, 0, 256, 256);
-    return new THREE.MeshStandardMaterial({ map: canvasTex(c, 1), roughness: 0.5, vertexColors: ao });
-  });
-const fabric = (color: string, side: THREE.Side = THREE.FrontSide, ao = false) =>
-  mat(`linen${color}${side}${ao}`, () => {
-    if (assets.fabric) {
-      const map = real(assets.fabric, 0.2, 0.2);
-      return new THREE.MeshStandardMaterial({ map, color: over(color, 0.59), bumpMap: map, bumpScale: 0.8, roughness: 0.95, side, vertexColors: ao });
-    }
-    const c = makeCanvas(128, 128);
-    fillPattern(ctx2d(c), 'linen', color, 400, 0, 0, 128, 128);
-    return new THREE.MeshStandardMaterial({ map: canvasTex(c, 3), roughness: 0.95, side, vertexColors: ao });
-  });
-const paint = (color: string, rough = 0.45) => mat(`paint${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough }));
-const ceramic = (color: string, rough = 0.25) =>
-  mat(`cer${color}${rough}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: rough, clearcoat: 0.5, clearcoatRoughness: 0.2 }));
-const porcelain = () => ceramic('#f7f6f2', 0.12);
-const brass = () => mat('brass', () => new THREE.MeshStandardMaterial({ color: '#b6955f', metalness: 1, roughness: 0.28 }));
-const chrome = () => mat('chrome', () => new THREE.MeshStandardMaterial({ color: '#dfe3e6', metalness: 1, roughness: 0.12 }));
-const steel = () => mat('steel', () => new THREE.MeshStandardMaterial({ color: '#b9bcbe', metalness: 0.9, roughness: 0.38 }));
-const black = () => mat('black', () => new THREE.MeshStandardMaterial({ color: '#2b2926', roughness: 0.5, metalness: 0.4 }));
-const darkGlass = () => mat('darkglass', () => new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.08, metalness: 0.3 }));
-const screen = () => mat('screen', () => new THREE.MeshStandardMaterial({ color: '#0d0f12', roughness: 0.05, metalness: 0.2, emissive: new THREE.Color('#1b2430'), emissiveIntensity: 0.4 }));
-const stone = () => mat('quartz', () => new THREE.MeshStandardMaterial({ color: '#e9e6e0', roughness: 0.25, map: assets.stone && real(assets.stone, 1.6, 1.6) }));
-const glass = () =>
-  mat('glass', () => new THREE.MeshPhysicalMaterial({ color: '#eef4f4', transparent: true, opacity: 0.18, roughness: 0.05, depthWrite: false }));
+const screen = () => mat('screen', () => new THREE.MeshStandardMaterial({ color: '#0d0f12', roughness: 0.05, emissive: new THREE.Color('#1b2430'), emissiveIntensity: 0.4 }));
 const white = () => paint('#f4f3ef', 0.4);
 const terracotta = () =>
   mat('terracotta', () => {
@@ -205,33 +152,11 @@ const terracotta = () =>
     fillPattern(ctx2d(c), 'limewash', '#b0705a', 300, 0, 0, 128, 128);
     return new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.9 });
   });
-const soil = () => mat('soil', () => new THREE.MeshStandardMaterial({ color: '#3b2f26', roughness: 1 }));
 const leaf = () => mat('leaf', () => new THREE.MeshStandardMaterial({ color: '#5d7450', roughness: 0.6, side: THREE.DoubleSide }));
-const travertine = () =>
-  mat('trav', () => {
-    const c = makeCanvas(256, 256);
-    fillPattern(ctx2d(c), 'travertine', '#d9ccb6', 220, 0, 0, 256, 256);
-    return new THREE.MeshStandardMaterial({ map: canvasTex(c, 220 / 256), roughness: 0.55 });
-  });
-const mirrorMat = () =>
-  mat('mirror', () => new THREE.MeshStandardMaterial({ color: '#e9eef0', metalness: 1, roughness: 0.03, envMapIntensity: 1.3 }));
-const paper = () => mat('mat', () => new THREE.MeshStandardMaterial({ color: '#f1ece3', roughness: 0.95 }));
-const glow = () =>
-  mat('glow', () => new THREE.MeshStandardMaterial({ color: '#2a1a10', emissive: new THREE.Color('#ff8a3c'), emissiveIntensity: 1.6, roughness: 1 }));
 /** A coloured surface: wood grain for wood tones on wooden styles, otherwise paint. */
 const finish = (color: string, wooden: boolean) => (wooden ? wood(color) : paint(color));
 
 const GHOST = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.38, depthWrite: false });
-
-const geoCache = new Map<string, THREE.BufferGeometry>();
-function geo(key: string, make: () => THREE.BufferGeometry) {
-  let g = geoCache.get(key);
-  if (!g) {
-    g = make();
-    geoCache.set(key, g);
-  }
-  return g;
-}
 
 // ---------------------------------------------------------------- shape helpers
 
@@ -1148,30 +1073,8 @@ function Shelf({ v }: P) {
 
 // ---------------------------------------------------------------- lighting
 
-function useShade(ghost: boolean, color = '#efe7da') {
-  const shadeMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color,
-        roughness: 1,
-        side: THREE.DoubleSide,
-        emissive: new THREE.Color('#ffcf94'),
-        emissiveIntensity: 0,
-      }),
-    [color],
-  );
-  useLayoutEffect(() => {
-    if (ghost) return;
-    lampShades.add(shadeMat);
-    return () => {
-      lampShades.delete(shadeMat);
-    };
-  }, [shadeMat, ghost]);
-  return shadeMat;
-}
-
-function Pendant({ v, c, ghost }: P) {
-  const s = useShade(ghost, c);
+function Pendant({ v, c }: P) {
+  const s = lampshade(c);
   return (
     <group>
       <Cy r={0.05} h={0.02} p={[0, -0.01, 0]} m={white()} seg={20} />
@@ -1195,8 +1098,8 @@ function Pendant({ v, c, ghost }: P) {
   );
 }
 
-function TableLamp({ v, ghost }: P) {
-  const s = useShade(ghost);
+function TableLamp({ v }: P) {
+  const s = lampshade('#efe7da');
   return (
     <group>
       <mesh position={[0, 0.14, 0]} material={ceramic(v ? '#363533' : '#d9cfbd', 0.5)} castShadow receiveShadow>
@@ -1210,8 +1113,8 @@ function TableLamp({ v, ghost }: P) {
   );
 }
 
-function FloorLamp({ ghost }: P) {
-  const s = useShade(ghost);
+function FloorLamp() {
+  const s = lampshade('#efe7da');
   return (
     <group>
       {[0, 1, 2].map((i) => {
@@ -1241,41 +1144,6 @@ function Artwork({ v }: P) {
         <planeGeometry args={[0.42, 0.56]} />
       </mesh>
     </group>
-  );
-}
-
-const SEE_MIRROR = 5; // metres
-const at = new THREE.Vector3();
-const facing = new THREE.Vector3();
-
-/**
- * Mirror glass. Close by it shows a true reflection, which draws the house a
- * second time, so further off (and always on phones) it is a plain sheen.
- */
-function Silvering({ z, geometry, ghost }: { z: number; geometry: THREE.BufferGeometry; ghost: boolean }) {
-  const plain = useRef<THREE.Mesh>(null!);
-  const live = useMemo(() => {
-    if (LITE || ghost) return null;
-    const r = new Reflector(geometry, { textureWidth: 640, textureHeight: 640, clipBias: 0.002, color: new THREE.Color(0.48, 0.485, 0.48).getHex(), multisample: 2 });
-    r.visible = false;
-    r.raycast = () => null;
-    return r;
-  }, [geometry, ghost]);
-  useLayoutEffect(() => () => live?.dispose(), [live]);
-  useFrame(({ camera }) => {
-    if (!live) return;
-    plain.current.getWorldPosition(at);
-    const above = Math.abs(camera.position.y - at.y);
-    facing.set(0, 0, 1).transformDirection(plain.current.matrixWorld);
-    const near = above < 1.6 && camera.position.distanceTo(at) < SEE_MIRROR && facing.dot(at.sub(camera.position)) < 0;
-    live.visible = near;
-    plain.current.position.z = near ? z - 0.002 : z;
-  });
-  return (
-    <>
-      <mesh ref={plain} position={[0, 0, z]} geometry={geometry} material={mirrorMat()} />
-      {live && <primitive object={live} position={[0, 0, z]} />}
-    </>
   );
 }
 
@@ -1448,9 +1316,7 @@ function Rug({ v, c }: P) {
             ctx.stroke();
           }
         }
-        const pile = assets.carpet?.clone() ?? null;
-        pile?.repeat.set(w / 0.5, d / 0.5);
-        return new THREE.MeshStandardMaterial({ map: canvasTex(cv), bumpMap: pile, bumpScale: 2.5, roughness: 1 });
+        return new THREE.MeshStandardMaterial({ map: canvasTex(cv), roughness: 1 });
       }),
     [v, c, w, d],
   );
@@ -1537,83 +1403,14 @@ const MODELS: Record<ObjectKind, (p: P) => ReactNode> = {
   stool: Stool,
 };
 
-// ---------------------------------------------------------------- modelled pieces
+// ---------------------------------------------------------------- a piece, ready to place
 
-/** Turn a material slot from the model file, such as `fabric|tint`, into a material. */
-function slotMaterial(slot: string, kind: ObjectKind, v: number, c: string): THREE.Material {
-  const [type, tone] = slot.split('|');
-  const color = kind === 'vase' ? VASE_COLORS[v % VASE_COLORS.length] : tone === 'tint' ? c : tone === 'soft' ? shade(c, 0.35) : tone === 'dark' ? shade(c, -0.5) : tone || '#808080';
-  const sheet = kind === 'curtains' || kind === 'bed' ? THREE.DoubleSide : THREE.FrontSide;
-  switch (type) {
-    case 'fabric':
-      return fabric(color, sheet, true);
-    case 'wood':
-      return wood(color, true);
-    case 'metal':
-      return tone === 'brass' ? brass() : tone === 'chrome' ? chrome() : steel();
-    case 'black':
-      return black();
-    case 'soil':
-      return soil();
-    case 'leafmat':
-      return mat('realleaf', () => new THREE.MeshStandardMaterial({ color: '#4f7a3a', roughness: 0.42, side: THREE.DoubleSide, vertexColors: true }));
-    case 'ceramic':
-    case 'gloss':
-      return mat(`real-ceramic${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, clearcoat: 0.6, clearcoatRoughness: 0.1, vertexColors: true }));
-    case 'pottery':
-      return mat(`real-pottery${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.75, vertexColors: true }));
-    default:
-      return mat(`real-paint${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.45, vertexColors: true }));
-  }
-}
-
-const noHit = () => null;
-
-/** Soft darkening where a piece meets the floor. */
-const contactMat = () =>
-  mat('contact', () => {
-    const c = makeCanvas(128, 128);
-    const ctx = ctx2d(c);
-    const img = ctx.createImageData(128, 128);
-    const edge = (t: number) => {
-      const k = Math.min(1, Math.max(0, Math.min(t, 1 - t) / 0.24));
-      return k * k * (3 - 2 * k);
-    };
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) img.data[(y * 128 + x) * 4 + 3] = 255 * edge((x + 0.5) / 128) * edge((y + 0.5) / 128);
-    ctx.putImageData(img, 0, 0);
-    return new THREE.MeshBasicMaterial({ map: canvasTex(c), color: '#1c130a', transparent: true, opacity: 0.4, depthWrite: false });
-  });
-
-function Contact({ kind, v }: { kind: ObjectKind; v: number }) {
-  const [w, , d] = sizeOf(kind, v);
-  const spread = Math.min(0.22, Math.min(w, d) * 0.3);
-  return (
-    <mesh position={[0, 0.0165, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[w + spread, d + spread, 1]} geometry={geo('unit', () => new THREE.PlaneGeometry(1, 1))} material={contactMat()} raycast={noHit} renderOrder={1} />
-  );
-}
-
-function RealModel({ parts, kind, v, c }: { parts: ModelPart[]; kind: ObjectKind; v: number; c: string }) {
-  return (
-    <>
-      {parts.map((p, i) => (
-        <mesh
-          key={i}
-          geometry={p.geometry}
-          matrix={p.matrix}
-          matrixAutoUpdate={false}
-          material={slotMaterial(p.slot, kind, v, c)}
-          castShadow={!LITE}
-          receiveShadow
-          raycast={noHit}
-        />
-      ))}
-    </>
-  );
-}
-
-export function DecorModel({ kind, variant, color, ghost = false }: { kind: ObjectKind; variant: number; color?: string; ghost?: boolean }) {
+/** `raised`: standing on other furniture rather than the floor. */
+export function DecorModel({ kind, variant, color, ghost = false, raised = false }: { kind: ObjectKind; variant: number; color?: string; ghost?: boolean; raised?: boolean }) {
   const ref = useRef<THREE.Group>(null!);
   const item = CATALOGUE[kind];
+  const v = Math.min(variant, (item?.variants.length ?? 1) - 1);
+  const real = useReal(kind, v);
   useLayoutEffect(() => {
     if (!ghost) return;
     ref.current.traverse((o) => {
@@ -1628,21 +1425,19 @@ export function DecorModel({ kind, variant, color, ghost = false }: { kind: Obje
   });
   const Model = MODELS[kind] as React.FC<P> | undefined;
   if (!Model || !item) return null;
-  const v = Math.min(variant, item.variants.length - 1);
   const c = color ?? item.tint ?? '#ffffff';
-  const parts = assets.models.get(`${kind}_${kind === 'vase' ? v % 2 : v}`);
   return (
     <group ref={ref}>
-      {!ghost && item.mount === 'floor' && !item.walkable && <Contact kind={kind} v={v} />}
-      {parts && (
+      {!ghost && item.mount === 'floor' && kind !== 'rug' && <Contact kind={kind} v={v} raised={raised || kind === 'cushion'} />}
+      {real && (
         // full curtains hang clear of the windowsill
         <group position-z={kind === 'curtains' ? 0.06 : 0}>
-          <RealModel parts={parts} kind={kind} v={v} c={c} />
+          <RealPiece kind={kind} v={v} c={c} ghost={ghost} />
         </group>
       )}
-      {/* behind a modelled piece, the simple shape stays as an unseen, quick-to-test target for aiming */}
-      <group visible={!parts}>
-        <Model v={v} c={c} ghost={ghost} />
+      {/* behind a real piece, the simple shape stays as an unseen, quick-to-test target for aiming */}
+      <group visible={!real}>
+        <Model v={v} c={c} ghost={ghost || real} />
       </group>
     </group>
   );

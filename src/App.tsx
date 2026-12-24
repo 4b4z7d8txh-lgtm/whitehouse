@@ -2,22 +2,23 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { input, rig } from './controls/input';
-import { loadAssets } from './lib/assets';
+import { loadAssets, loadTheRest } from './lib/assets';
 import { LITE } from './lib/device';
 import { history } from './lib/history';
+import { reflectionsPending } from './lib/roomlight';
 import { surfaces } from './lib/paint';
 import { EYE, START } from './scene/plan';
+import { piecesOf } from './scene/Pieces';
 import { Scene } from './scene/Scene';
 import { aim } from './systems/Interaction';
 import { restore, saveNow, startAutosave } from './systems/persistence';
-import { useAtelier } from './store/useAtelierStore';
+import { getState, useAtelier } from './store/useAtelierStore';
 import { ObjectInspector } from './ui/ObjectInspector';
-import { RoomFinder } from './ui/RoomFinder';
 import { Onboarding } from './ui/Onboarding';
 import { FocusHint, Gallery, Hud, ResetDialog, TitleScreen, Toast } from './ui/Overlays';
 import { SurfacePanel } from './ui/SurfacePanel';
 import { ToolDock } from './ui/ToolDock';
-import { TopBar } from './ui/TopBar';
+import { LookingAround, TopBar } from './ui/TopBar';
 import { useShortcuts } from './ui/useShortcuts';
 
 /** One fixed, balanced rendering setting; a little lighter on phones. */
@@ -34,14 +35,20 @@ export default function App() {
   useShortcuts();
 
   // the house is built once its materials and furniture have arrived
-  useEffect(() => void loadAssets().then(() => setLoaded(true)), []);
+  useEffect(() => {
+    const wanted = new Set(getState().objects.flatMap((o) => piecesOf(o.kind, o.variant).map((p) => p.key)));
+    void loadAssets([...wanted]).then(() => {
+      setLoaded(true);
+      setTimeout(() => void loadTheRest(), 6000);
+    });
+  }, []);
 
   useEffect(() => {
     history.onChange((canUndo, canRedo) => useAtelier.getState().set({ canUndo, canRedo }));
     const onVis = () => setHidden(document.hidden);
     document.addEventListener('visibilitychange', onVis);
     if (new URLSearchParams(location.search).has('debug')) {
-      (window as unknown as Record<string, unknown>).__atelier = { store: useAtelier, input, rig, surfaces, aim, history };
+      (window as unknown as Record<string, unknown>).__atelier = { store: useAtelier, input, rig, surfaces, aim, history, reflectionsPending };
     }
     // any dialog frees the cursor so it can be used
     const unsub = useAtelier.subscribe((st, prev) => {
@@ -108,7 +115,7 @@ export default function App() {
             <ObjectInspector />
             <SurfacePanel />
             <Hud />
-            <RoomFinder />
+            <LookingAround />
             <Onboarding />
             <Gallery />
             <ResetDialog />
